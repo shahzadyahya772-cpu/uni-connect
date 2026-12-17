@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------
+# .NET build output
+# ---------------------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Ll]og/
+[Ll]ogs/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+TestResults/
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+
+# ---------------------------------------------------------------------------
+# IDEs and editors
+# ---------------------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+*.cache
+*.swp
+*~
+*.tmp
+*.temp
+
+# ---------------------------------------------------------------------------
+# Local configuration and secrets
+# ---------------------------------------------------------------------------
+appsettings.*.local.json
+appsettings.Local.json
+*.env
+.env
+.env.*
+secrets.json
+
+# ---------------------------------------------------------------------------
+# Local database / logs / tooling scratch
+# ---------------------------------------------------------------------------
+*.log
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+pgdata-*/
+.uniconnect/
+
+# ---------------------------------------------------------------------------
+# OS files
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/

@@ -1,0 +1,66 @@
+@model LoginViewModel
+@{
+    ViewData["Title"] = "Sign in";
+    var returnUrl = ViewData["ReturnUrl"] as string;
+}
+
+<div class="uc-auth-wrap">
+    <div class="uc-auth-card">
+        <aside class="uc-auth-aside">
+            <a class="uc-auth-brand" asp-controller="Home" asp-action="Index">
+                <span class="uc-brand-mark" aria-hidden="true">U</span>
+                <span class="uc-brand-text">Uni<span>Connect</span></span>
+            </a>
+            <div>
+                <span class="uc-auth-kicker">Welcome back</span>
+                <h2 class="uc-auth-heading">Your campus circle is one sign-in away.</h2>
+                <ul class="uc-auth-points">
+                    <li><span>✓</span> Ranked matches with a clear “why”</li>
+                    <li><span>✓</span> Cricket squads, study circles and skill swaps</li>
+                    <li><span>✓</span> Contact details unlock only after acceptance</li>
+                </ul>
+            </div>
+            <div class="uc-demo-box">
+                <div class="uc-demo-title">Demo accounts</div>
+                <div class="uc-demo-row"><span>Student</span><code>ahmed@uniconnect.local</code><code>Student@@123</code></div>
+                <div class="uc-demo-row"><span>Admin</span><code>admin@uniconnect.local</code><code>Admin@@123</code></div>
+            </div>
+        </aside>
+
+        <section class="uc-auth-panel">
+            <h1 class="h3 fw-bold mb-1">Sign in to UniConnect</h1>
+            <p class="text-muted mb-4">Use your university email and password.</p>
+
+            <form asp-action="Login" asp-route-returnUrl="@returnUrl" method="post">
+                <div asp-validation-summary="ModelOnly" class="uc-validation-summary text-danger small mb-3"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Email" class="form-label fw-semibold"></label>
+                    <input asp-for="Email" class="form-control form-control-lg" autocomplete="username" placeholder="you@uet.edu.pk" />
+                    <span asp-validation-for="Email" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="Password" class="form-label fw-semibold"></label>
+                    <input asp-for="Password" class="form-control form-control-lg" autocomplete="current-password" placeholder="Your password" />
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+
+                <div class="form-check mb-4">
+                    <input asp-for="RememberMe" class="form-check-input" />
+                    <label asp-for="RememberMe" class="form-check-label small"></label>
+                </div>
+
+                <button type="submit" class="btn uc-btn-primary btn-lg w-100">Sign in</button>
+            </form>
+
+            <p class="text-center text-muted small mt-4 mb-0">
+                New to UniConnect? <a asp-action="Register" class="fw-semibold text-decoration-none">Create an account</a>
+            </p>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,101 @@
+@model RegisterViewModel
+@{
+    ViewData["Title"] = "Create your account";
+}
+
+<div class="uc-auth-wrap">
+    <div class="uc-auth-card">
+        <aside class="uc-auth-aside">
+            <a class="uc-auth-brand" asp-controller="Home" asp-action="Index">
+                <span class="uc-brand-mark" aria-hidden="true">U</span>
+                <span class="uc-brand-text">Uni<span>Connect</span></span>
+            </a>
+            <div>
+                <span class="uc-auth-kicker">Join the community</span>
+                <h2 class="uc-auth-heading">Build a profile that finds the right people for you.</h2>
+                <ul class="uc-auth-points">
+                    <li><span>✓</span> Tell us what you love and what you are studying</li>
+                    <li><span>✓</span> Offer a skill, learn a new one in return</li>
+                    <li><span>✓</span> Get matched with peers and groups instantly</li>
+                </ul>
+            </div>
+            <div class="uc-auth-quote">
+                “I swapped Programming lessons for Premiere Pro tips — and found a study circle for OOP in the same week.”
+                <span>— Ahmed, CS Semester 4</span>
+            </div>
+        </aside>
+
+        <section class="uc-auth-panel">
+            <h1 class="h3 fw-bold mb-1">Create your student account</h1>
+            <p class="text-muted mb-4">It takes less than a minute. You'll add interests and skills next.</p>
+
+            <form asp-action="Register" method="post">
+                <div asp-validation-summary="ModelOnly" class="uc-validation-summary text-danger small mb-3"></div>
+
+                <div class="row g-3">
+                    <div class="col-md-7">
+                        <label asp-for="FullName" class="form-label fw-semibold"></label>
+                        <input asp-for="FullName" class="form-control" autocomplete="name" placeholder="e.g. Ayesha Malik" />
+                        <span asp-validation-for="FullName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-5">
+                        <label asp-for="Semester" class="form-label fw-semibold"></label>
+                        <select asp-for="Semester" class="form-select">
+                            @for (var i = 1; i <= 8; i++)
+                            {
+                                <option value="@i">Semester @i</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Semester" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-5">
+                        <label asp-for="RegistrationNo" class="form-label fw-semibold"></label>
+                        <input asp-for="RegistrationNo" class="form-control" placeholder="2023-CS-001" />
+                        <span asp-validation-for="RegistrationNo" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-7">
+                        <label asp-for="Email" class="form-label fw-semibold"></label>
+                        <input asp-for="Email" class="form-control" autocomplete="email" placeholder="you@uet.edu.pk" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Password" class="form-label fw-semibold"></label>
+                        <input asp-for="Password" class="form-control" autocomplete="new-password" placeholder="At least 8 characters" />
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="ConfirmPassword" class="form-label fw-semibold"></label>
+                        <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" placeholder="Repeat your password" />
+                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div class="uc-password-hint">
+                    Use 8+ characters with upper &amp; lowercase letters, a number and a symbol (e.g. <code>Student@@123</code>).
+                </div>
+
+                <div class="form-check mb-4">
+                    @* Rendered manually: the server-side [Range(typeof(bool), "true", "true")] rule renders a
+                       data-val-range that jQuery validate cannot evaluate on a checkbox, so the client rule
+                       is expressed as a required-checkbox rule with the same message instead. *@
+                    <input type="checkbox" id="AcceptGuidelines" name="AcceptGuidelines" value="true"
+                           class="form-check-input" checked="@Model.AcceptGuidelines"
+                           data-val="true" data-val-required="Please accept the community guidelines to continue." />
+                    <input type="hidden" name="AcceptGuidelines" value="false" />
+                    <label asp-for="AcceptGuidelines" class="form-check-label small"></label>
+                    <span asp-validation-for="AcceptGuidelines" class="text-danger small d-block"></span>
+                </div>
+
+                <button type="submit" class="btn uc-btn-primary btn-lg w-100">Create my profile</button>
+            </form>
+
+            <p class="text-center text-muted small mt-4 mb-0">
+                Already have an account? <a asp-action="Login" class="fw-semibold text-decoration-none">Sign in</a>
+            </p>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

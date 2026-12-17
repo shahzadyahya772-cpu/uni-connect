@@ -1,0 +1,218 @@
+@model ProfileEditViewModel
+@{
+    ViewData["Title"] = "Edit Profile";
+    var tone = UiConstants.Tone(Model.RegistrationNo);
+    var initials = UiConstants.Initials(Model.FullName);
+}
+
+<nav aria-label="Breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-controller="Profile" asp-action="Index">My Profile</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Edit profile</li>
+    </ol>
+</nav>
+
+<div class="uc-page-head mb-4">
+    <span class="uc-eyebrow">Edit profile</span>
+    <h1 class="display-6 fw-bold mb-1">Tune your profile</h1>
+    <p class="text-muted mb-0">Update your details, tags and availability. Changes are saved together and refresh your matches immediately.</p>
+</div>
+
+<form asp-controller="Profile" asp-action="Edit" method="post" id="profile-edit-form">
+    <div asp-validation-summary="ModelOnly" class="uc-validation-summary text-danger small mb-3"></div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-8">
+            <section class="uc-card p-4 p-lg-5 mb-4">
+                <div class="d-flex align-items-start gap-3 mb-4">
+                    <span class="uc-section-icon uc-section-icon-lg" aria-hidden="true">👤</span>
+                    <div>
+                        <h2 class="h5 fw-bold mb-1">Basic information</h2>
+                        <p class="small text-muted mb-0">Your name and semester are shown on your profile and match cards.</p>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-7">
+                        <label asp-for="FullName" class="form-label fw-semibold"></label>
+                        <input asp-for="FullName" class="form-control" autocomplete="name" placeholder="Your full name" data-profile-name />
+                        <span asp-validation-for="FullName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-5">
+                        <label asp-for="Semester" class="form-label fw-semibold"></label>
+                        <select asp-for="Semester" class="form-select">
+                            @for (var i = 1; i <= 8; i++)
+                            {
+                                <option value="@i">Semester @i</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Semester" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="profile-reg-no">Registration number</label>
+                        <input class="form-control" id="profile-reg-no" value="@Model.RegistrationNo" readonly />
+                        <div class="form-text">Managed by the university registry and cannot be changed here.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="profile-email">University email</label>
+                        <input class="form-control" id="profile-email" value="@Model.Email" readonly />
+                        <div class="form-text">Never shown to peers unless you're connected.</div>
+                    </div>
+                    <div class="col-12">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label asp-for="Bio" class="form-label fw-semibold mb-0"></label>
+                            <span class="small text-muted"><span data-bio-count>@((Model.Bio ?? string.Empty).Length)</span> / 600</span>
+                        </div>
+                        <textarea asp-for="Bio" class="form-control mt-2" rows="4" maxlength="600" data-bio-input
+                                  placeholder="Share what you're studying, what you enjoy and what you'd like help with…"></textarea>
+                        <span asp-validation-for="Bio" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="ProfilePhotoUrl" class="form-label fw-semibold"></label>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="uc-avatar tone-@tone flex-shrink-0" data-photo-fallback>@initials</div>
+                            <div class="flex-grow-1">
+                                <input asp-for="ProfilePhotoUrl" class="form-control" type="url" placeholder="https://example.com/your-photo.jpg" data-photo-url />
+                                <div class="form-text">Optional. Leave blank to use your initials avatar.</div>
+                                <span asp-validation-for="ProfilePhotoUrl" class="text-danger small"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="uc-card p-4 p-lg-5 mb-4">
+                <div class="d-flex align-items-start gap-3 mb-4">
+                    <span class="uc-section-icon uc-section-icon-lg" aria-hidden="true">🏷️</span>
+                    <div>
+                        <h2 class="h5 fw-bold mb-1">Interests, skills &amp; subjects</h2>
+                        <p class="small text-muted mb-0">Pick tags from each list. Selected tags become removable chips — remove one to stop matching on it.</p>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-column gap-3">
+                    <partial name="_ChipEditor" model="@(new ChipEditorViewModel
+                    {
+                        FieldName = nameof(Model.SelectedInterestIds),
+                        Title = "Interests",
+                        Subtitle = "Hobbies, causes and topics you'd happily talk about for hours. Up to 12.",
+                        Icon = "✨",
+                        Options = Model.InterestOptions,
+                        SelectedIds = Model.SelectedInterestIds
+                    })" />
+
+                    <partial name="_ChipEditor" model="@(new ChipEditorViewModel
+                    {
+                        FieldName = nameof(Model.SelectedOfferedSkillIds),
+                        Title = "Skills offered",
+                        Subtitle = "Things you can teach or help a classmate with. Up to 10.",
+                        Icon = "🎓",
+                        Options = Model.SkillOptions,
+                        SelectedIds = Model.SelectedOfferedSkillIds
+                    })" />
+
+                    <partial name="_ChipEditor" model="@(new ChipEditorViewModel
+                    {
+                        FieldName = nameof(Model.SelectedWantedSkillIds),
+                        Title = "Skills wanted",
+                        Subtitle = "Things you'd like to learn from a peer. Up to 10 — reciprocal pairs score highest.",
+                        Icon = "🌱",
+                        Options = Model.SkillOptions,
+                        SelectedIds = Model.SelectedWantedSkillIds
+                    })" />
+
+                    <partial name="_ChipEditor" model="@(new ChipEditorViewModel
+                    {
+                        FieldName = nameof(Model.SelectedSubjectIds),
+                        Title = "Study subjects",
+                        Subtitle = "Courses you're taking this semester. Up to 10.",
+                        Icon = "📚",
+                        Options = Model.SubjectOptions,
+                        SelectedIds = Model.SelectedSubjectIds
+                    })" />
+                </div>
+            </section>
+
+            <section class="uc-card p-4 p-lg-5 mb-4">
+                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-start gap-2 mb-3">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="uc-section-icon uc-section-icon-lg" aria-hidden="true">🗓</span>
+                        <div>
+                            <h2 class="h5 fw-bold mb-1">Weekly availability</h2>
+                            <p class="small text-muted mb-0">Tick every slot when you're free. Schedule overlap adds to your match score.</p>
+                        </div>
+                    </div>
+                    <span class="badge uc-badge-soft-primary align-self-start"><span data-avail-count>@Model.SelectedAvailability.Count</span> slots selected</span>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table uc-avail-table uc-avail-edit align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Day</th>
+                                @foreach (var slot in UiConstants.Slots)
+                                {
+                                    <th scope="col" class="text-center">@slot</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var day in UiConstants.Days)
+                            {
+                                <tr>
+                                    <th scope="row">@day</th>
+                                    @foreach (var slot in UiConstants.Slots)
+                                    {
+                                        var value = $"{day}|{slot}";
+                                        <td class="text-center">
+                                            <label class="uc-avail-pick">
+                                                <input type="checkbox" class="form-check-input" name="SelectedAvailability" value="@value"
+                                                       checked="@Model.IsSlotSelected(day, slot)" data-avail-check />
+                                                <span class="visually-hidden">@day @slot</span>
+                                            </label>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-text mt-3">You can select up to 21 slots. Leave a day empty if you're not available at all.</div>
+            </section>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="uc-sidebar-sticky">
+                <section class="uc-card p-4 mb-4">
+                    <h2 class="h6 fw-bold mb-1">Save your changes</h2>
+                    <p class="small text-muted mb-3">Nothing changes on your profile until you press Save. Use Cancel to discard everything.</p>
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn uc-btn-primary btn-lg">Save profile</button>
+                        <a class="btn btn-outline-secondary" asp-controller="Profile" asp-action="Index">Cancel</a>
+                    </div>
+                </section>
+
+                <section class="uc-card uc-tips p-4 mb-4">
+                    <h2 class="h6 fw-bold mb-2">Matching signals</h2>
+                    <ul class="small text-muted mb-0 ps-3">
+                        <li class="mb-2"><strong>Shared subjects</strong> are the strongest study-partner signal.</li>
+                        <li class="mb-2"><strong>Reciprocal skills</strong> — you teach one thing, they teach another — earn a bonus.</li>
+                        <li><strong>Shared interests</strong> and <strong>free-slot overlap</strong> lift peers and groups up your feed.</li>
+                    </ul>
+                </section>
+
+                <section class="uc-card p-4">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="uc-section-icon" aria-hidden="true">🛡️</span>
+                        <h2 class="h6 fw-bold mb-0">Privacy reminder</h2>
+                    </div>
+                    <p class="small text-muted mb-0">Your email is stored securely with your account. It is only revealed to a student after you accept their connection request — and vice versa.</p>
+                </section>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

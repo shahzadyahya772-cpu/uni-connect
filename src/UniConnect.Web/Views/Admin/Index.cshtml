@@ -1,0 +1,139 @@
+@model AdminIndexViewModel
+@{
+    ViewData["Title"] = "Admin Review";
+    var filters = new (string Key, string Label, int Count)[]
+    {
+        ("Pending", "Pending", Model.PendingCount),
+        ("Approved", "Approved", Model.ApprovedCount),
+        ("Rejected", "Rejected", Model.RejectedCount),
+        ("All", "All reports", Model.AllCount)
+    };
+}
+
+<div class="uc-page-head mb-4">
+    <span class="uc-eyebrow">Admin</span>
+    <h1 class="display-6 fw-bold mb-1">Review queue</h1>
+    <p class="text-muted mb-0">Reports submitted by students about groups, profiles and connection requests. Approving marks the report as actioned; rejecting closes it.</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="uc-card uc-stat-tile h-100">
+            <div class="uc-stat-num text-warning-emphasis">@Model.PendingCount</div>
+            <div class="uc-stat-label">Awaiting review</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="uc-card uc-stat-tile h-100">
+            <div class="uc-stat-num text-success">@Model.ApprovedCount</div>
+            <div class="uc-stat-label">Approved</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="uc-card uc-stat-tile h-100">
+            <div class="uc-stat-num text-muted">@Model.RejectedCount</div>
+            <div class="uc-stat-label">Rejected</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="uc-card uc-stat-tile h-100">
+            <div class="uc-stat-num">@Model.AllCount</div>
+            <div class="uc-stat-label">Total reports</div>
+        </div>
+    </div>
+</div>
+
+<nav class="uc-tabs mb-4" aria-label="Review status filters">
+    @foreach (var filter in filters)
+    {
+        var isActive = string.Equals(Model.CurrentFilter, filter.Key, StringComparison.OrdinalIgnoreCase);
+        <a class="uc-tab @(isActive ? "active" : "")" asp-controller="Admin" asp-action="Index" asp-route-status="@filter.Key"
+           aria-current="@(isActive ? "page" : null)">
+            @filter.Label <span class="uc-tab-count">@filter.Count</span>
+        </a>
+    }
+</nav>
+
+@if (!Model.Items.Any())
+{
+    <div class="uc-card uc-empty p-5 text-center">
+        <div class="uc-empty-icon" aria-hidden="true">🛡️</div>
+        <h2 class="h4 fw-bold">
+            @(Model.CurrentFilter == "Pending" ? "The queue is clear" : $"No {Model.CurrentFilter.ToLowerInvariant()} reports")
+        </h2>
+        <p class="text-muted mb-0">
+            @(Model.CurrentFilter == "Pending"
+                ? "There are no pending reports waiting for review right now."
+                : "Try another filter tab to see the rest of the review history.")
+        </p>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var item in Model.Items)
+        {
+            <article class="uc-card uc-review-card p-4">
+                <div class="d-flex flex-column flex-lg-row justify-content-between gap-3">
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <span class="badge uc-badge-soft-primary">@item.TargetTypeLabel</span>
+                            <span class="badge @UiConstants.StatusBadgeClass(item.Status)">@item.StatusLabel</span>
+                            <span class="small text-muted">Report #@item.Id</span>
+                        </div>
+
+                        <h2 class="h5 fw-bold mb-1">
+                            @if (item.TargetExists && !string.IsNullOrWhiteSpace(item.TargetUrl))
+                            {
+                                <a class="text-decoration-none text-reset" href="@item.TargetUrl">@item.TargetLabel</a>
+                            }
+                            else
+                            {
+                                <span>@item.TargetLabel</span>
+                            }
+                        </h2>
+                        <div class="small text-muted mb-3">
+                            Reported by <span class="fw-semibold text-body">@item.ReporterName</span> · @item.CreatedAgo
+                            @if (item.ReviewedAgo is not null)
+                            {
+                                <span> · reviewed @item.ReviewedAgo</span>
+                            }
+                        </div>
+
+                        <div class="uc-why-box uc-report-reason mb-0">
+                            <span class="uc-why-label">Reason given</span>
+                            <span>@item.Reason</span>
+                        </div>
+                    </div>
+
+                    <div class="flex-shrink-0 uc-review-actions">
+                        @if (item.Status == ReviewStatus.Pending)
+                        {
+                            <div class="d-flex flex-lg-column gap-2">
+                                <form asp-controller="Admin" asp-action="Review" method="post" class="d-grid">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <input type="hidden" name="decision" value="approve" />
+                                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                    <button type="submit" class="btn uc-btn-primary btn-sm px-3">Approve report</button>
+                                </form>
+                                <form asp-controller="Admin" asp-action="Review" method="post" class="d-grid">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <input type="hidden" name="decision" value="reject" />
+                                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Reject report</button>
+                                </form>
+                            </div>
+                            <div class="small text-muted mt-2 d-none d-lg-block" style="max-width: 170px;">Reviewing records your admin account against the decision.</div>
+                        }
+                        else
+                        {
+                            <div class="uc-status-pill @(item.Status == ReviewStatus.Approved ? "uc-status-success" : "uc-status-muted")">
+                                <span aria-hidden="true">@(item.Status == ReviewStatus.Approved ? "✓" : "×")</span> @item.StatusLabel
+                            </div>
+                        }
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+}

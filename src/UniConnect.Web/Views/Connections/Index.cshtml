@@ -1,0 +1,241 @@
+@model ConnectionsViewModel
+@{
+    ViewData["Title"] = "Connections";
+    var returnUrl = Url.Action("Index", "Connections") ?? "/Connections";
+    var hasAny = Model.Incoming.Any() || Model.Outgoing.Any() || Model.Accepted.Any() || Model.Declined.Any();
+}
+
+<div class="uc-page-head d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
+    <div>
+        <span class="uc-eyebrow">Connections</span>
+        <h1 class="display-6 fw-bold mb-1">Your collaboration network</h1>
+        <p class="text-muted mb-0">Respond to requests, keep track of who you've sent one to, and find contact emails for accepted connections.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.SkillExchange">Find skill swaps</a>
+        <a class="btn uc-btn-primary" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.StudyPartners">Find study partners</a>
+    </div>
+</div>
+
+@if (!hasAny)
+{
+    <div class="uc-card uc-empty p-5 text-center">
+        <div class="uc-empty-icon" aria-hidden="true">🤝</div>
+        <h2 class="h4 fw-bold">No connections yet</h2>
+        <p class="text-muted mb-4 mx-auto" style="max-width: 520px;">
+            When you send or receive a connection request it will appear here. Accepted requests unlock each other's contact email.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a class="btn uc-btn-primary" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.StudyPartners">Browse study partners</a>
+            <a class="btn btn-outline-secondary" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.SkillExchange">Browse skill exchange</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="uc-card uc-stat-tile h-100">
+                <div class="uc-stat-num text-warning-emphasis">@Model.Incoming.Count</div>
+                <div class="uc-stat-label">Incoming requests</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="uc-card uc-stat-tile h-100">
+                <div class="uc-stat-num text-primary">@Model.Outgoing.Count</div>
+                <div class="uc-stat-label">Sent by you</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="uc-card uc-stat-tile h-100">
+                <div class="uc-stat-num text-success">@Model.AcceptedTotal</div>
+                <div class="uc-stat-label">Accepted connections</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="uc-card uc-stat-tile h-100">
+                <div class="uc-stat-num text-muted">@Model.Declined.Count</div>
+                <div class="uc-stat-label">Declined</div>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Incoming.Any())
+    {
+        <section class="uc-card p-4 mb-4" id="incoming">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                <h2 class="h5 fw-bold mb-0">Incoming requests</h2>
+                <span class="badge rounded-pill text-bg-warning">@Model.Incoming.Count waiting</span>
+            </div>
+            <p class="small text-muted mb-3">Accepting unlocks contact details for both of you. Declining closes the request, and either side can try again later.</p>
+
+            @foreach (var card in Model.Incoming)
+            {
+                <div class="uc-request-row uc-connection-row">
+                    <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-3 min-w-0 flex-grow-1">
+                        <div class="uc-avatar tone-@card.AvatarTone flex-shrink-0">@card.Initials</div>
+                        <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <a class="fw-bold text-decoration-none text-reset" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">@card.OtherName</a>
+                                <span class="badge uc-badge-soft-primary">@card.TypeLabel</span>
+                                <span class="badge text-bg-warning">Pending</span>
+                            </div>
+                            <div class="small text-muted mb-2">Sent @card.CreatedAgo · <a class="text-decoration-none" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">View profile</a></div>
+                            @if (!string.IsNullOrWhiteSpace(card.Reason))
+                            {
+                                <div class="uc-why-box mb-0">
+                                    <span class="uc-why-label">Their note</span>
+                                    <span>@card.Reason</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 flex-shrink-0 uc-connection-actions">
+                        <form asp-controller="Connections" asp-action="Respond" method="post" class="d-inline">
+                            <input type="hidden" name="requestId" value="@card.RequestId" />
+                            <input type="hidden" name="accept" value="true" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn uc-btn-primary btn-sm px-3">Accept</button>
+                        </form>
+                        <form asp-controller="Connections" asp-action="Respond" method="post" class="d-inline">
+                            <input type="hidden" name="requestId" value="@card.RequestId" />
+                            <input type="hidden" name="accept" value="false" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Decline</button>
+                        </form>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+
+    @if (Model.Accepted.Any())
+    {
+        <section class="uc-card p-4 mb-4" id="accepted">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                <h2 class="h5 fw-bold mb-0">Accepted connections</h2>
+                <span class="badge rounded-pill text-bg-success">@Model.Accepted.Count connected</span>
+            </div>
+            <p class="small text-muted mb-3">Contact details are visible because these requests were accepted by both sides.</p>
+
+            <div class="row g-3">
+                @foreach (var card in Model.Accepted)
+                {
+                    <div class="col-md-6">
+                        <article class="uc-connection-card h-100">
+                            <div class="d-flex align-items-start gap-3 mb-3">
+                                <div class="uc-avatar tone-@card.AvatarTone flex-shrink-0">@card.Initials</div>
+                                <div class="min-w-0 flex-grow-1">
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <a class="fw-bold text-decoration-none text-reset text-truncate" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">@card.OtherName</a>
+                                        <span class="badge text-bg-success">Connected</span>
+                                    </div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <span class="badge uc-badge-soft-primary">@card.TypeLabel</span>
+                                        <span class="small text-muted">@(card.RespondedAgo is not null ? $"Accepted {card.RespondedAgo}" : $"Sent {card.CreatedAgo}")</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(card.Reason))
+                            {
+                                <div class="uc-why-box mb-3">
+                                    <span class="uc-why-label">Match note</span>
+                                    <span>@card.Reason</span>
+                                </div>
+                            }
+
+                            <div class="uc-contact-card uc-contact-unlocked mb-0">
+                                <div class="uc-contact-icon" aria-hidden="true">✉️</div>
+                                <div class="min-w-0">
+                                    <div class="uc-eyebrow mb-1">Contact email</div>
+                                    @if (!string.IsNullOrWhiteSpace(card.ContactEmail))
+                                    {
+                                        <a class="fw-semibold text-decoration-none text-break" href="mailto:@card.ContactEmail">@card.ContactEmail</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">No email on file.</span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 mt-3">
+                                <a class="btn btn-sm btn-outline-secondary" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">View profile</a>
+                                @if (!string.IsNullOrWhiteSpace(card.ContactEmail))
+                                {
+                                    <a class="btn btn-sm uc-btn-soft" href="mailto:@card.ContactEmail">Send email</a>
+                                }
+                            </div>
+                        </article>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
+    @if (Model.Outgoing.Any())
+    {
+        <section class="uc-card p-4 mb-4" id="outgoing">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                <h2 class="h5 fw-bold mb-0">Sent by you</h2>
+                <span class="badge rounded-pill text-bg-warning">@Model.Outgoing.Count pending</span>
+            </div>
+            <p class="small text-muted mb-3">Waiting for a reply. Contact details unlock here automatically once the other student accepts.</p>
+
+            @foreach (var card in Model.Outgoing)
+            {
+                <div class="uc-request-row">
+                    <div class="d-flex align-items-center gap-3 min-w-0">
+                        <div class="uc-avatar tone-@card.AvatarTone flex-shrink-0">@card.Initials</div>
+                        <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <a class="fw-bold text-decoration-none text-reset" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">@card.OtherName</a>
+                                <span class="badge uc-badge-soft-primary">@card.TypeLabel</span>
+                                <span class="badge text-bg-warning">Pending</span>
+                            </div>
+                            <div class="small text-muted">Sent @card.CreatedAgo</div>
+                            @if (!string.IsNullOrWhiteSpace(card.Reason))
+                            {
+                                <div class="small text-muted mt-1">Note: “@card.Reason”</div>
+                            }
+                        </div>
+                    </div>
+                    <a class="btn btn-sm btn-outline-secondary flex-shrink-0" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">View profile</a>
+                </div>
+            }
+        </section>
+    }
+
+    @if (Model.Declined.Any())
+    {
+        <section class="uc-card p-4 mb-4" id="declined">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                <h2 class="h5 fw-bold mb-0">Declined requests</h2>
+                <span class="badge rounded-pill text-bg-secondary">@Model.Declined.Count closed</span>
+            </div>
+            <p class="small text-muted mb-3">Kept for your records. If you declined by mistake, you can send a fresh request from the student's profile.</p>
+
+            @foreach (var card in Model.Declined)
+            {
+                <div class="uc-request-row uc-request-muted">
+                    <div class="d-flex align-items-center gap-3 min-w-0">
+                        <div class="uc-avatar tone-@card.AvatarTone flex-shrink-0">@card.Initials</div>
+                        <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <a class="fw-semibold text-decoration-none text-reset" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">@card.OtherName</a>
+                                <span class="badge uc-badge-soft-primary">@card.TypeLabel</span>
+                                <span class="badge text-bg-secondary">Declined</span>
+                            </div>
+                            <div class="small text-muted">
+                                @(card.IsIncoming ? "You declined this incoming request" : "This request was declined")
+                                @(card.RespondedAgo is not null ? $" · {card.RespondedAgo}" : $" · sent {card.CreatedAgo}")
+                            </div>
+                        </div>
+                    </div>
+                    <a class="btn btn-sm btn-outline-secondary flex-shrink-0" asp-controller="Profile" asp-action="Index" asp-route-id="@card.OtherStudentId">View profile</a>
+                </div>
+            }
+        </section>
+    }
+}

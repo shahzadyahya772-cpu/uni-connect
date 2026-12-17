@@ -1,0 +1,411 @@
+@model ProfileViewModel
+@{
+    ViewData["Title"] = Model.IsOwnProfile ? "My Profile" : Model.FullName;
+    var returnUrl = Url.Action("Index", "Profile", new { id = Model.StudentId }) ?? $"/Profile/{Model.StudentId}";
+    Func<DayOfWeek, TimeSlot, bool> hasSlot = (day, slot) =>
+        Model.Availability.Any(d => d.Day == day && d.Slots.Contains(slot));
+    var tone = UiConstants.Tone(Model.StudentId);
+    var hasAnyTags = Model.Interests.Any() || Model.SkillsOffered.Any() || Model.SkillsWanted.Any() || Model.StudySubjects.Any();
+}
+
+<div class="uc-page-head d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
+    <div>
+        <span class="uc-eyebrow">@(Model.IsOwnProfile ? "My profile" : "Student profile")</span>
+        <h1 class="display-6 fw-bold mb-1">@(Model.IsOwnProfile ? "How others see you" : Model.FullName)</h1>
+        <p class="text-muted mb-0">
+            @(Model.IsOwnProfile
+                ? "A complete profile gives the matching engine stronger signals for peers, groups and skill swaps."
+                : $"See what {Model.FirstName} studies, what they can teach and when they're free.")
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.IsOwnProfile)
+        {
+            <a class="btn btn-outline-secondary" asp-controller="Groups" asp-action="Mine">My groups</a>
+            <a class="btn uc-btn-primary px-4" asp-controller="Profile" asp-action="Edit">Edit profile</a>
+        }
+        else
+        {
+            <a class="btn btn-outline-secondary" asp-controller="Browse" asp-action="Index">Back to browse</a>
+        }
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <div class="col-lg-8">
+        <section class="uc-card uc-profile-hero p-4 p-lg-5 mb-4">
+            <div class="d-flex flex-column flex-sm-row gap-4 align-items-sm-start">
+                @if (!string.IsNullOrWhiteSpace(Model.ProfilePhotoUrl))
+                {
+                    <img class="uc-avatar uc-avatar-xl tone-@tone uc-profile-photo flex-shrink-0" src="@Model.ProfilePhotoUrl" alt="Profile photo of @Model.FullName" />
+                }
+                else
+                {
+                    <div class="uc-avatar uc-avatar-xl tone-@tone flex-shrink-0" aria-hidden="true">@Model.Initials</div>
+                }
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="badge uc-badge-soft-primary">Semester @Model.Semester</span>
+                        <span class="badge uc-badge-soft-teal">@Model.RegistrationNo</span>
+                        @if (Model.IsOwnProfile)
+                        {
+                            <span class="badge uc-badge-soft-warning">This is you</span>
+                        }
+                    </div>
+                    <h2 class="h2 fw-bold mb-1">@Model.FullName</h2>
+                    @if (!string.IsNullOrWhiteSpace(Model.Bio))
+                    {
+                        <p class="uc-bio text-muted mb-3">@Model.Bio</p>
+                    }
+                    else
+                    {
+                        <p class="text-muted fst-italic mb-3">@(Model.IsOwnProfile ? "You haven't added a bio yet — a sentence or two helps peers know what you're working on." : $"{Model.FirstName} hasn't added a bio yet.")</p>
+                    }
+
+                    <div class="d-flex flex-wrap gap-2">
+                        @if (!Model.IsOwnProfile)
+                        {
+                            <span class="uc-chip uc-chip-sm">@Model.SharedGroupsCount shared @(Model.SharedGroupsCount == 1 ? "group" : "groups")</span>
+                        }
+                        @if (Model.IsConnected)
+                        {
+                            <span class="uc-status-pill uc-status-success"><span aria-hidden="true">✓</span> Connected</span>
+                        }
+                        else if (Model.ConnectionStatus == ConnectionStatus.Pending && Model.ConnectionInitiatedByMe)
+                        {
+                            <span class="uc-status-pill uc-status-warning">Request sent · awaiting reply</span>
+                        }
+                        else if (Model.ConnectionStatus == ConnectionStatus.Pending)
+                        {
+                            <span class="uc-status-pill uc-status-warning">@Model.FirstName sent you a request</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="uc-card p-4 p-lg-5 mb-4">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">@(Model.IsOwnProfile ? "Your contact details" : "Contact details")</h2>
+                    <p class="small text-muted mb-0">Shared only after a connection request is accepted.</p>
+                </div>
+                <span class="badge @(Model.CanSeeContact ? "text-bg-success" : "text-bg-secondary") align-self-start align-self-sm-auto">
+                    @(Model.CanSeeContact ? "Unlocked" : "Private")
+                </span>
+            </div>
+
+            @if (Model.CanSeeContact)
+            {
+                <div class="uc-contact-card uc-contact-unlocked">
+                    <div class="uc-contact-icon" aria-hidden="true">✉️</div>
+                    <div class="min-w-0">
+                        <div class="uc-eyebrow mb-1">@(Model.IsOwnProfile ? "Account email" : "Contact email")</div>
+                        @if (!string.IsNullOrWhiteSpace(Model.ContactEmail))
+                        {
+                            <a class="fw-bold fs-5 text-decoration-none text-break" href="mailto:@Model.ContactEmail">@Model.ContactEmail</a>
+                        }
+                        else
+                        {
+                            <div class="fw-semibold">No email on file</div>
+                        }
+                        <div class="small text-muted mt-1">@Model.ContactHint</div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="uc-contact-card uc-contact-locked">
+                    <div class="uc-contact-icon" aria-hidden="true">🔒</div>
+                    <div class="min-w-0">
+                        <div class="fw-semibold">Contact details are hidden</div>
+                        <div class="small text-muted mt-1">@Model.ContactHint</div>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <section class="uc-card p-4 p-lg-5 mb-4">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-4">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Interests, skills &amp; subjects</h2>
+                    <p class="small text-muted mb-0">The tags that power @(Model.IsOwnProfile ? "your" : $"{Model.FirstName}'s") matches.</p>
+                </div>
+                @if (Model.IsOwnProfile)
+                {
+                    <a class="btn btn-sm btn-outline-secondary text-nowrap" asp-controller="Profile" asp-action="Edit">Manage tags</a>
+                }
+            </div>
+
+            @if (!hasAnyTags)
+            {
+                <div class="uc-mini-empty">
+                    <span aria-hidden="true">🏷️</span>
+                    <div>
+                        <div class="fw-semibold small">No tags added yet</div>
+                        <div class="small text-muted">
+                            @(Model.IsOwnProfile ? "Add interests, skills and subjects so matching can find your people." : $"{Model.FirstName} hasn't added any tags yet.")
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <h3 class="uc-tag-heading"><span class="uc-tag-dot uc-tag-dot-indigo" aria-hidden="true"></span> Interests</h3>
+                        @if (Model.Interests.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var interest in Model.Interests)
+                                {
+                                    <span class="uc-chip">@interest</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="small text-muted mb-0">No interests added yet.</p>
+                        }
+                    </div>
+                    <div class="col-md-6">
+                        <h3 class="uc-tag-heading"><span class="uc-tag-dot uc-tag-dot-teal" aria-hidden="true"></span> Skills offered <span class="fw-normal text-muted small">· can teach</span></h3>
+                        @if (Model.SkillsOffered.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var skill in Model.SkillsOffered)
+                                {
+                                    <span class="uc-chip uc-chip-teal">@skill</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="small text-muted mb-0">No skills offered yet.</p>
+                        }
+                    </div>
+                    <div class="col-md-6">
+                        <h3 class="uc-tag-heading"><span class="uc-tag-dot uc-tag-dot-amber" aria-hidden="true"></span> Skills wanted <span class="fw-normal text-muted small">· wants to learn</span></h3>
+                        @if (Model.SkillsWanted.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var skill in Model.SkillsWanted)
+                                {
+                                    <span class="uc-chip uc-chip-amber">@skill</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="small text-muted mb-0">No skills wanted yet.</p>
+                        }
+                    </div>
+                    <div class="col-md-6">
+                        <h3 class="uc-tag-heading"><span class="uc-tag-dot uc-tag-dot-slate" aria-hidden="true"></span> Study subjects</h3>
+                        @if (Model.StudySubjects.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var subject in Model.StudySubjects)
+                                {
+                                    <span class="uc-chip">@subject</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="small text-muted mb-0">No study subjects added yet.</p>
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+
+        <section class="uc-card p-4 p-lg-5">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Weekly availability</h2>
+                    <p class="small text-muted mb-0">When @(Model.IsOwnProfile ? "you are" : $"{Model.FirstName} is") free for matches, sessions and practice.</p>
+                </div>
+                <span class="badge uc-badge-soft-primary text-nowrap">@Model.Availability.Sum(d => d.Slots.Count) slots</span>
+            </div>
+
+            @if (!Model.Availability.Any())
+            {
+                <div class="uc-mini-empty mt-3">
+                    <span aria-hidden="true">🗓</span>
+                    <div>
+                        <div class="fw-semibold small">No availability added yet</div>
+                        <div class="small text-muted">
+                            @(Model.IsOwnProfile ? "Pick your free Morning, Afternoon and Evening slots while editing your profile." : $"{Model.FirstName} hasn't shared any free slots yet.")
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive mt-3">
+                    <table class="table uc-avail-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Day</th>
+                                @foreach (var slot in UiConstants.Slots)
+                                {
+                                    <th scope="col" class="text-center">@slot</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var day in UiConstants.Days)
+                            {
+                                <tr>
+                                    <th scope="row">@day</th>
+                                    @foreach (var slot in UiConstants.Slots)
+                                    {
+                                        var available = hasSlot(day, slot);
+                                        <td class="text-center">
+                                            <span class="uc-avail-pill @(available ? "is-available" : "is-unavailable")">
+                                                <span aria-hidden="true">@(available ? "✓" : "·")</span>
+                                                <span class="visually-hidden">@(available ? "Available" : "Not available") @day @slot</span>
+                                            </span>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+
+    <aside class="col-lg-4">
+        <div class="uc-sidebar-sticky">
+            @if (Model.IsOwnProfile)
+            {
+                <section class="uc-card uc-nudge-card p-4 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div>
+                            <div class="uc-eyebrow mb-1">Profile strength</div>
+                            <div class="fw-bold fs-5">@Model.ProfileStrength% complete</div>
+                        </div>
+                        <div class="uc-strength-ring" style="--uc-strength: @Model.ProfileStrength" aria-hidden="true">
+                            <span>@Model.ProfileStrength%</span>
+                        </div>
+                    </div>
+                    <div class="progress uc-progress mb-3" role="progressbar" aria-label="Profile strength"
+                         aria-valuenow="@Model.ProfileStrength" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar bg-primary" style="width: @Model.ProfileStrength%"></div>
+                    </div>
+                    <div class="small fw-semibold mb-1">@Model.ProfileStrengthLabel</div>
+                    @if (Model.StrengthTips.Any())
+                    {
+                        <p class="small text-muted mb-3">@Model.StrengthTips.First()</p>
+                    }
+                    <a class="btn uc-btn-primary w-100" asp-controller="Profile" asp-action="Edit">Edit profile</a>
+                </section>
+
+                <section class="uc-card uc-tips p-4">
+                    <h2 class="h6 fw-bold mb-2">What makes a strong profile</h2>
+                    <ul class="small text-muted mb-0 ps-3">
+                        <li class="mb-2">List skills you can teach <em>and</em> skills you want to learn — reciprocal pairs rank highest.</li>
+                        <li class="mb-2">Add every course you're taking so study-partner matching sees overlaps.</li>
+                        <li>Mark all free Morning, Afternoon and Evening slots so groups can match your schedule.</li>
+                    </ul>
+                </section>
+            }
+            else
+            {
+                <section class="uc-card p-4 mb-4">
+                    <div class="uc-eyebrow mb-2">Connect with @Model.FirstName</div>
+                    @if (Model.IsConnected)
+                    {
+                        <div class="uc-status-pill uc-status-success mb-3"><span aria-hidden="true">✓</span> You're connected</div>
+                        <p class="small text-muted mb-0">Contact details are unlocked for both of you. You can find every connection and email in <a asp-controller="Connections" asp-action="Index" class="fw-semibold text-decoration-none">Connections</a>.</p>
+                    }
+                    else if (Model.ConnectionStatus == ConnectionStatus.Pending && Model.ConnectionInitiatedByMe)
+                    {
+                        <div class="uc-status-pill uc-status-warning mb-3">Request pending</div>
+                        <p class="small text-muted mb-0">You've sent @Model.FirstName a connection request. Contact details unlock automatically once they accept.</p>
+                    }
+                    else if (Model.ConnectionStatus == ConnectionStatus.Pending)
+                    {
+                        <div class="uc-status-pill uc-status-warning mb-3">@Model.FirstName wants to connect</div>
+                        <p class="small text-muted mb-3">Respond to their request to unlock contact details for both of you.</p>
+                        <a class="btn uc-btn-primary w-100" asp-controller="Connections" asp-action="Index">Review in Connections</a>
+                    }
+                    else
+                    {
+                        <p class="small text-muted mb-3">Send a connection request. If @Model.FirstName accepts, contact details unlock for both of you.</p>
+                        <form asp-controller="Connections" asp-action="Create" method="post">
+                            <input type="hidden" name="toStudentId" value="@Model.StudentId" />
+                            <input type="hidden" name="type" value="@ConnectionType.StudyPartner" />
+                            <input type="hidden" name="matchReason" value="Connected from profile" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn uc-btn-primary w-100">Connect with @Model.FirstName</button>
+                        </form>
+                    }
+                </section>
+
+                <section class="uc-card p-4 mb-4">
+                    <h2 class="h6 fw-bold mb-3">At a glance</h2>
+                    <div class="d-flex justify-content-between small py-2 border-bottom">
+                        <span class="text-muted">Semester</span>
+                        <span class="fw-semibold">@Model.Semester</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-2 border-bottom">
+                        <span class="text-muted">Shared groups</span>
+                        <span class="fw-semibold">@Model.SharedGroupsCount</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-2 border-bottom">
+                        <span class="text-muted">Skills offered</span>
+                        <span class="fw-semibold">@Model.SkillsOffered.Count</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-2 border-bottom">
+                        <span class="text-muted">Skills wanted</span>
+                        <span class="fw-semibold">@Model.SkillsWanted.Count</span>
+                    </div>
+                    <div class="d-flex justify-content-between small py-2">
+                        <span class="text-muted">Free slots</span>
+                        <span class="fw-semibold">@Model.Availability.Sum(d => d.Slots.Count)</span>
+                    </div>
+                </section>
+
+                <section class="uc-card uc-tips p-4">
+                    <h2 class="h6 fw-bold mb-2">Staying safe</h2>
+                    <p class="small text-muted mb-3">Meet in campus spaces for first sessions and keep conversations on university email until you know your teammate.</p>
+                    <button type="button" class="btn btn-sm btn-outline-secondary w-100" data-bs-toggle="modal" data-bs-target="#reportProfileModal">⚑ Report this profile</button>
+                </section>
+            }
+        </div>
+    </aside>
+</div>
+
+@if (!Model.IsOwnProfile)
+{
+    <div class="modal fade uc-modal" id="reportProfileModal" tabindex="-1" aria-labelledby="reportProfileModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form asp-controller="Reports" asp-action="Submit" method="post">
+                    <input type="hidden" name="targetType" value="Student" />
+                    <input type="hidden" name="targetId" value="@Model.StudentId" />
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <div class="modal-header">
+                        <h2 class="modal-title h5 fw-bold" id="reportProfileModalLabel">Report @Model.FullName</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted">Tell the admin team what looks wrong — for example inappropriate content, impersonation or spam.</p>
+                        <label class="form-label fw-semibold small" for="report-profile-reason">Reason</label>
+                        <textarea class="form-control" id="report-profile-reason" name="reason" rows="4" required minlength="5" maxlength="500"
+                                  placeholder="Describe the problem in a few words…"></textarea>
+                        <div class="form-text">5–500 characters. Reports go to the admin review queue.</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn uc-btn-primary">Submit report</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}

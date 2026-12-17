@@ -1,0 +1,166 @@
+@model BrowseResultsViewModel
+
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-end gap-2 mb-3">
+    <div>
+        <h2 class="h4 fw-bold mb-1">@Model.Heading</h2>
+        <p class="text-muted small mb-0">@Model.SummaryText</p>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.SearchTerm))
+    {
+        <span class="badge uc-badge-soft-primary align-self-start align-self-sm-auto">Search: “@Model.SearchTerm”</span>
+    }
+</div>
+
+@if (Model.TotalCount == 0)
+{
+    <div class="uc-card uc-empty p-5 text-center">
+        <div class="uc-empty-icon" aria-hidden="true">🔎</div>
+        <h3 class="h5 fw-bold">@Model.EmptyTitle</h3>
+        <p class="text-muted mb-0">@Model.EmptyMessage</p>
+    </div>
+}
+else if (Model.Tab == BrowseTabs.SportsGroups)
+{
+    @foreach (var group in Model.Groups)
+    {
+        <article class="uc-card uc-result-card p-4 mb-3">
+            <div class="d-flex flex-column flex-sm-row gap-3">
+                <div class="uc-avatar uc-avatar-lg tone-@group.AvatarTone flex-shrink-0">@group.Initials</div>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="badge uc-badge-soft-primary">@group.GroupKind</span>
+                        <span class="badge uc-badge-soft-teal">@group.Tag</span>
+                        @if (group.ViewerIsOwner)
+                        {
+                            <span class="badge uc-badge-soft-warning">Owner</span>
+                        }
+                        else if (group.ViewerIsMember)
+                        {
+                            <span class="badge text-bg-success">Member</span>
+                        }
+                        else if (group.ViewerHasPendingRequest)
+                        {
+                            <span class="badge text-bg-warning">Request pending</span>
+                        }
+                        @if (group.IsFull)
+                        {
+                            <span class="badge text-bg-danger">Full</span>
+                        }
+                    </div>
+
+                    <h3 class="h5 fw-bold mb-1">
+                        <a asp-controller="Groups" asp-action="Details" asp-route-id="@group.GroupId" class="text-decoration-none text-reset">@group.Name</a>
+                    </h3>
+                    <div class="small text-muted d-flex flex-wrap gap-3 mb-2">
+                        <span>🗓 @group.Schedule</span>
+                        <span>📍 @group.Location</span>
+                        <span>👑 @group.OwnerName</span>
+                    </div>
+                    <p class="uc-clamp-2 text-muted small mb-3">@group.Description</p>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-semibold">@group.CapacityText</span>
+                            <span class="text-muted">@(group.IsFull ? "At capacity — join requests blocked" : $"{group.OpenSpots} spot{(group.OpenSpots == 1 ? "" : "s")} left")</span>
+                        </div>
+                        <div class="progress uc-progress" role="progressbar" aria-label="@group.Name capacity"
+                             aria-valuenow="@group.AcceptedCount" aria-valuemin="0" aria-valuemax="@group.MaxCapacity">
+                            <div class="progress-bar bg-@group.CapacityTone" style="width: @group.CapacityPercent%"></div>
+                        </div>
+                    </div>
+
+                    <div class="uc-why-box mb-3">
+                        <span class="uc-why-label">Why this match</span>
+                        <span>@group.Reason</span>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        @if (group.CanRequestJoin)
+                        {
+                            <form asp-controller="Groups" asp-action="RequestToJoin" method="post" class="d-inline">
+                                <input type="hidden" name="groupId" value="@group.GroupId" />
+                                <button type="submit" class="btn uc-btn-primary btn-sm px-3">Request to join</button>
+                            </form>
+                        }
+                        else if (group.IsFull && !group.ViewerIsMember && !group.ViewerIsOwner && !group.ViewerHasPendingRequest)
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm px-3" disabled>Group full</button>
+                        }
+                        <a asp-controller="Groups" asp-action="Details" asp-route-id="@group.GroupId" class="btn btn-outline-secondary btn-sm px-3">View group</a>
+                        @if (group.ViewerIsMember || group.ViewerIsOwner)
+                        {
+                            <span class="small text-muted">You're already in this group.</span>
+                        }
+                        else if (group.ViewerHasPendingRequest)
+                        {
+                            <span class="small text-muted">Waiting for the owner to respond.</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </article>
+    }
+}
+else
+{
+    @foreach (var peer in Model.Peers)
+    {
+        <article class="uc-card uc-result-card p-4 mb-3">
+            <div class="d-flex flex-column flex-sm-row gap-3">
+                <div class="uc-avatar uc-avatar-lg tone-@peer.AvatarTone flex-shrink-0">@peer.Initials</div>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        @if (peer.IsReciprocal)
+                        {
+                            <span class="badge uc-badge-soft-teal">Reciprocal skill swap</span>
+                        }
+                        else if (peer.HasSkillExchange)
+                        {
+                            <span class="badge uc-badge-soft-primary">Skill exchange</span>
+                        }
+                        else
+                        {
+                            <span class="badge uc-badge-soft-primary">Study partner</span>
+                        }
+                        <span class="uc-score-pill">Match score @peer.Score</span>
+                    </div>
+
+                    <h3 class="h5 fw-bold mb-1">
+                        <a asp-controller="Profile" asp-action="Index" asp-route-id="@peer.StudentId" class="text-decoration-none text-reset">@peer.FullName</a>
+                    </h3>
+                    <div class="small text-muted mb-2">@peer.ContextLine</div>
+                    @if (!string.IsNullOrWhiteSpace(peer.Bio))
+                    {
+                        <p class="uc-clamp-2 text-muted small mb-2">@peer.Bio</p>
+                    }
+                    @if (peer.HighlightTags.Any())
+                    {
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            @foreach (var tag in peer.HighlightTags)
+                            {
+                                <span class="uc-chip uc-chip-sm">@tag</span>
+                            }
+                        </div>
+                    }
+
+                    <div class="uc-why-box mb-3">
+                        <span class="uc-why-label">Why this match</span>
+                        <span>@peer.Reason</span>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <form asp-controller="Connections" asp-action="Create" method="post" class="d-inline">
+                            <input type="hidden" name="toStudentId" value="@peer.StudentId" />
+                            <input type="hidden" name="type" value="@peer.SuggestedConnectionType" />
+                            <input type="hidden" name="matchReason" value="@UiConstants.Truncate(peer.Reason, 499)" />
+                            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                            <button type="submit" class="btn uc-btn-primary btn-sm px-3">Connect</button>
+                        </form>
+                        <a asp-controller="Profile" asp-action="Index" asp-route-id="@peer.StudentId" class="btn btn-outline-secondary btn-sm px-3">View profile</a>
+                        <span class="small text-muted">@UiConstants.ConnectionTypeLabel(peer.SuggestedConnectionType) request</span>
+                    </div>
+                </div>
+            </div>
+        </article>
+    }
+}

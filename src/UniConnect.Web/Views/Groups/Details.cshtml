@@ -1,0 +1,368 @@
+@model GroupDetailViewModel
+@{
+    ViewData["Title"] = Model.Name;
+    var returnUrl = Url.Action("Details", "Groups", new { id = Model.Id }) ?? $"/Groups/Details/{Model.Id}";
+    var inviteUrl = $"{Context.Request.Scheme}://{Context.Request.Host}{returnUrl}";
+}
+
+<nav aria-label="Breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-controller="Groups" asp-action="Mine">My Groups</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-controller="Browse" asp-action="Index">Browse</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@Model.Name</li>
+    </ol>
+</nav>
+
+<section class="uc-card uc-group-hero p-4 p-lg-5 mb-4">
+    <div class="d-flex flex-column flex-md-row gap-4">
+        <div class="uc-avatar uc-avatar-xl tone-@UiConstants.Tone(Model.Name) flex-shrink-0" aria-hidden="true">@UiConstants.Initials(Model.Name)</div>
+        <div class="flex-grow-1 min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="badge uc-badge-soft-primary">@Model.GroupKind</span>
+                <span class="badge uc-badge-soft-teal">@Model.Tag</span>
+                @if (Model.ViewerIsOwner)
+                {
+                    <span class="badge uc-badge-soft-warning">You own this group</span>
+                }
+                else if (Model.ViewerIsMember)
+                {
+                    <span class="badge text-bg-success">Member · @Model.ViewerRole</span>
+                }
+                else if (Model.ViewerHasPendingRequest)
+                {
+                    <span class="badge text-bg-warning">Request pending</span>
+                }
+                @if (Model.IsFull)
+                {
+                    <span class="badge text-bg-danger">Full</span>
+                }
+            </div>
+
+            <h1 class="display-6 fw-bold mb-2">@Model.Name</h1>
+            <p class="text-muted mb-4 uc-bio">@Model.Description</p>
+
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6 col-xl-4">
+                    <div class="uc-meta-tile">
+                        <span class="uc-meta-icon" aria-hidden="true">🗓</span>
+                        <div>
+                            <div class="uc-meta-label">@(Model.IsSportsGroup ? "Schedule" : "Next session")</div>
+                            <div class="fw-semibold small">@Model.ScheduleSummary</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-4">
+                    <div class="uc-meta-tile">
+                        <span class="uc-meta-icon" aria-hidden="true">📍</span>
+                        <div>
+                            <div class="uc-meta-label">Location</div>
+                            <div class="fw-semibold small">@Model.LocationSummary</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-4">
+                    <div class="uc-meta-tile">
+                        <span class="uc-avatar uc-avatar-xs tone-@Model.OwnerTone">@Model.OwnerInitials</span>
+                        <div>
+                            <div class="uc-meta-label">@(Model.IsSportsGroup ? "Captain" : "Group leader")</div>
+                            <div class="fw-semibold small">@Model.OwnerName</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="uc-capacity-box mb-4">
+                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-end gap-1 mb-2">
+                    <div>
+                        <span class="fw-bold fs-5">@Model.CapacityText</span>
+                        <span class="badge @(Model.IsFull ? "text-bg-danger" : "uc-badge-soft-teal") ms-2">
+                            @(Model.IsFull ? "At capacity" : $"{Model.OpenSpots} open {(Model.OpenSpots == 1 ? "spot" : "spots")}")
+                        </span>
+                    </div>
+                    <span class="small text-muted">@Model.CapacityPercent% filled</span>
+                </div>
+                <div class="progress uc-progress uc-progress-lg" role="progressbar" aria-label="@Model.Name capacity"
+                     aria-valuenow="@Model.AcceptedCount" aria-valuemin="0" aria-valuemax="@Model.MaxCapacity">
+                    <div class="progress-bar bg-@Model.CapacityTone" style="width: @Model.CapacityPercent%"></div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @if (Model.ViewerIsOwner)
+                {
+                    <a class="btn uc-btn-primary px-3" href="#pending-requests">
+                        Review pending requests
+                        @if (Model.PendingRequests.Any())
+                        {
+                            <span class="badge text-bg-light text-dark ms-2">@Model.PendingRequests.Count</span>
+                        }
+                    </a>
+                    <a class="btn btn-outline-secondary px-3" href="#invite-student">Invite a student</a>
+                }
+                else if (Model.ViewerIsMember)
+                {
+                    <span class="uc-status-pill uc-status-success"><span aria-hidden="true">✓</span> You're in this group as @Model.ViewerRole</span>
+                    <a class="btn btn-outline-secondary px-3" href="#roster">View roster</a>
+                }
+                else if (Model.ViewerHasPendingRequest)
+                {
+                    <button type="button" class="btn btn-outline-secondary px-3" disabled>Request pending</button>
+                    <span class="small text-muted">The group owner needs to respond to your request.</span>
+                }
+                else if (Model.CanRequestJoin)
+                {
+                    <form asp-controller="Groups" asp-action="RequestToJoin" method="post" class="d-inline">
+                        <input type="hidden" name="groupId" value="@Model.Id" />
+                        <button type="submit" class="btn uc-btn-primary btn-lg px-4">Request to join</button>
+                    </form>
+                    <span class="small text-muted">The owner will review your request.</span>
+                }
+                else if (Model.IsFull)
+                {
+                    <button type="button" class="btn btn-secondary btn-lg px-4" disabled>Group full</button>
+                    <span class="small text-muted">Join requests are blocked at @Model.MaxCapacity @Model.CapacityUnit.</span>
+                }
+
+                @if (!Model.ViewerIsOwner)
+                {
+                    <button type="button" class="btn btn-link uc-link-btn btn-sm ms-sm-auto text-decoration-none" data-bs-toggle="modal" data-bs-target="#reportGroupModal">
+                        ⚑ Report group
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="row g-4 align-items-start">
+    <div class="col-lg-8">
+        @if (Model.ViewerIsOwner)
+        {
+            <section class="uc-card p-4 mb-4" id="pending-requests">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <h2 class="h5 fw-bold mb-0">Pending join requests</h2>
+                    <span class="badge rounded-pill @(Model.PendingRequests.Any() ? "text-bg-warning" : "text-bg-light text-dark")">@Model.PendingRequests.Count</span>
+                </div>
+                <p class="small text-muted mb-3">Accepting adds the student to the roster, up to the @Model.MaxCapacity-@Model.CapacityUnit limit. Declining frees them to ask again later.</p>
+
+                @if (!Model.PendingRequests.Any())
+                {
+                    <div class="uc-mini-empty">
+                        <span aria-hidden="true">✓</span>
+                        <div>
+                            <div class="fw-semibold small">No pending requests right now</div>
+                            <div class="small text-muted">New requests will show up here and in your notification bell.</div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var request in Model.PendingRequests)
+                    {
+                        <div class="uc-request-row">
+                            <div class="d-flex align-items-center gap-3 min-w-0">
+                                <div class="uc-avatar tone-@request.AvatarTone flex-shrink-0">@request.Initials</div>
+                                <div class="min-w-0">
+                                    <a class="fw-semibold text-decoration-none text-reset d-block text-truncate" asp-controller="Profile" asp-action="Index" asp-route-id="@request.StudentId">@request.FullName</a>
+                                    <div class="small text-muted text-truncate">Semester @request.Semester · @request.RegistrationNo · asked @request.RequestedAgo</div>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                                <form asp-controller="Groups" asp-action="Respond" method="post" class="d-inline">
+                                    <input type="hidden" name="membershipId" value="@request.MembershipId" />
+                                    <input type="hidden" name="groupId" value="@Model.Id" />
+                                    <input type="hidden" name="accept" value="true" />
+                                    <button type="submit" class="btn uc-btn-primary btn-sm px-3" @(Model.IsFull ? "disabled" : null)>Accept</button>
+                                </form>
+                                <form asp-controller="Groups" asp-action="Respond" method="post" class="d-inline">
+                                    <input type="hidden" name="membershipId" value="@request.MembershipId" />
+                                    <input type="hidden" name="groupId" value="@Model.Id" />
+                                    <input type="hidden" name="accept" value="false" />
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Decline</button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                }
+            </section>
+        }
+
+        <section class="uc-card p-4 mb-4" id="roster">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Roster</h2>
+                    <p class="small text-muted mb-0">@Model.AcceptedCount accepted · @Model.OpenSpots open @(Model.OpenSpots == 1 ? "spot" : "spots")</p>
+                </div>
+                <span class="badge uc-badge-soft-primary align-self-start align-self-sm-auto">@Model.AcceptedCount / @Model.MaxCapacity filled</span>
+            </div>
+
+            <div class="uc-roster-list">
+                @foreach (var member in Model.Members)
+                {
+                    <div class="uc-roster-row">
+                        <div class="uc-avatar tone-@member.AvatarTone flex-shrink-0">@member.Initials</div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <a class="fw-semibold text-decoration-none text-reset" asp-controller="Profile" asp-action="Index" asp-route-id="@member.StudentId">@member.FullName</a>
+                                @if (member.IsCurrentUser)
+                                {
+                                    <span class="badge uc-badge-soft-primary">You</span>
+                                }
+                                @if (member.IsOwner)
+                                {
+                                    <span class="badge uc-badge-soft-warning">Owner</span>
+                                }
+                            </div>
+                            <div class="small text-muted text-truncate">Semester @member.Semester · @member.RegistrationNo</div>
+                        </div>
+                        <span class="badge uc-role-badge flex-shrink-0">@member.Role</span>
+                    </div>
+                }
+
+                @foreach (var slot in Model.OpenSlots)
+                {
+                    <div class="uc-slot-row">
+                        <span class="uc-slot-icon" aria-hidden="true">＋</span>
+                        <div class="flex-grow-1">
+                            <div class="fw-semibold small">@slot.Label</div>
+                            <div class="small text-muted">Waiting for the right teammate or study partner.</div>
+                        </div>
+                        <span class="badge rounded-pill text-bg-light text-dark flex-shrink-0">Open</span>
+                    </div>
+                }
+            </div>
+        </section>
+
+        @if (Model.ViewerIsOwner)
+        {
+            <section class="uc-card p-4 mb-4" id="invite-student">
+                <h2 class="h5 fw-bold mb-0">Invite a student</h2>
+                <p class="small text-muted mb-3">Invited students are added straight to the roster as accepted members, so the capacity limit still applies.</p>
+
+                @if (Model.IsFull)
+                {
+                    <div class="uc-alert uc-alert-warning small mb-3">
+                        <span class="uc-alert-icon" aria-hidden="true">!</span>
+                        <span>This group is full at @Model.MaxCapacity @Model.CapacityUnit. Invites will be blocked until a spot opens.</span>
+                    </div>
+                }
+
+                <form asp-controller="Groups" asp-action="Invite" method="post" class="row g-3 align-items-end">
+                    <input type="hidden" name="groupId" value="@Model.Id" />
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold small" for="invite-student-select">Student</label>
+                        <select class="form-select" id="invite-student-select" name="studentId" required>
+                            <option value="">Choose a student…</option>
+                            @foreach (var candidate in Model.InviteCandidates)
+                            {
+                                <option value="@candidate.StudentId">@candidate.FullName — @candidate.RegistrationNo (@candidate.StatusNote)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small" for="invite-role-input">Role in group</label>
+                        <input class="form-control" id="invite-role-input" name="role" value="@Model.InviteRoleDefault"
+                               list="invite-role-list" maxlength="40" placeholder="e.g. Bowler" />
+                        <datalist id="invite-role-list">
+                            @foreach (var role in Model.InviteRoleSuggestions)
+                            {
+                                <option value="@role"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <div class="col-md-3 d-grid">
+                        <button type="submit" class="btn uc-btn-primary">Send invite</button>
+                    </div>
+                </form>
+            </section>
+        }
+    </div>
+
+    <aside class="col-lg-4">
+        <div class="uc-sidebar-sticky">
+            <section class="uc-card p-4 mb-4">
+                <div class="uc-eyebrow mb-2">@Model.NextEventTitle</div>
+                <h2 class="h5 fw-bold mb-1">@Model.NextEventValue</h2>
+                <p class="small text-muted mb-0">@Model.NextEventDetail</p>
+            </section>
+
+            <section class="uc-card p-4 mb-4">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="uc-section-icon" aria-hidden="true">🛡️</span>
+                    <h2 class="h6 fw-bold mb-0">Capacity rule</h2>
+                </div>
+                <p class="small text-muted mb-3">@Model.CapacityRuleNote</p>
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="fw-semibold">@Model.CapacityText</span>
+                    <span class="text-muted">@Model.CapacityPercent%</span>
+                </div>
+                <div class="progress uc-progress" role="progressbar" aria-label="Capacity"
+                     aria-valuenow="@Model.AcceptedCount" aria-valuemin="0" aria-valuemax="@Model.MaxCapacity">
+                    <div class="progress-bar bg-@Model.CapacityTone" style="width: @Model.CapacityPercent%"></div>
+                </div>
+            </section>
+
+            <section class="uc-card p-4 mb-4">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="uc-section-icon" aria-hidden="true">🔗</span>
+                    <h2 class="h6 fw-bold mb-0">Share this group</h2>
+                </div>
+                <p class="small text-muted mb-3">Copy the link and send it to classmates who'd fit right in.</p>
+                <div class="input-group">
+                    <input type="text" class="form-control form-control-sm" value="@inviteUrl" readonly
+                           aria-label="Group link" data-copy-source />
+                    <button class="btn uc-btn-soft btn-sm px-3" type="button" data-copy-url="@inviteUrl">Copy</button>
+                </div>
+                <div class="small text-success mt-2 d-none" data-copy-feedback role="status">Link copied to clipboard.</div>
+            </section>
+
+            <section class="uc-card uc-tips p-4">
+                <h2 class="h6 fw-bold mb-2">Good to know</h2>
+                <ul class="small text-muted mb-0 ps-3">
+                    @if (Model.IsSportsGroup)
+                    {
+                        <li class="mb-2">Arrive 15 minutes early so the captain can mark attendance and warm up the squad.</li>
+                        <li class="mb-2">Open slots show the roles the team still needs — mention your preferred role when you request to join.</li>
+                        <li>Contact details of members stay private until you connect with them individually.</li>
+                    }
+                    else
+                    {
+                        <li class="mb-2">Bring your notes and one tricky question to every session — that's how the circle stays useful.</li>
+                        <li class="mb-2">Open slots are seats the group leader still wants to fill.</li>
+                        <li>Contact details of members stay private until you connect with them individually.</li>
+                    }
+                </ul>
+            </section>
+        </div>
+    </aside>
+</div>
+
+@if (!Model.ViewerIsOwner)
+{
+    <div class="modal fade uc-modal" id="reportGroupModal" tabindex="-1" aria-labelledby="reportGroupModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form asp-controller="Reports" asp-action="Submit" method="post">
+                    <input type="hidden" name="targetType" value="Group" />
+                    <input type="hidden" name="targetId" value="@Model.Id" />
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <div class="modal-header">
+                        <h2 class="modal-title h5 fw-bold" id="reportGroupModalLabel">Report “@Model.Name”</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted">Tell the admin team what looks wrong — for example misleading details, spam or inappropriate content.</p>
+                        <label class="form-label fw-semibold small" for="report-group-reason">Reason</label>
+                        <textarea class="form-control" id="report-group-reason" name="reason" rows="4" required minlength="5" maxlength="500"
+                                  placeholder="Describe the problem in a few words…"></textarea>
+                        <div class="form-text">5–500 characters. Reports go to the admin review queue.</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn uc-btn-primary">Submit report</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}

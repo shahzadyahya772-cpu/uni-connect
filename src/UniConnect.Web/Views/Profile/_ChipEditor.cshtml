@@ -1,0 +1,49 @@
+@model ChipEditorViewModel
+@{
+    var selectedIds = Model.SelectedIds.ToHashSet();
+    var selectedOptions = Model.SelectedOptions;
+    var selectId = $"chip-select-{Model.FieldName}";
+}
+
+<div class="uc-chip-editor" data-chip-editor data-field="@Model.FieldName">
+    <div class="d-flex align-items-start gap-3 mb-3">
+        <span class="uc-chip-editor-icon" aria-hidden="true">@Model.Icon</span>
+        <div class="flex-grow-1 min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h3 class="h6 fw-bold mb-0">@Model.Title</h3>
+                <span class="badge uc-badge-soft-primary" data-chip-count>@selectedOptions.Count</span>
+            </div>
+            <p class="small text-muted mb-0">@Model.Subtitle</p>
+        </div>
+    </div>
+
+    <div class="uc-chip-editor-selected d-flex flex-wrap align-items-center gap-2 mb-3" data-chip-list>
+        @foreach (var option in selectedOptions)
+        {
+            <span class="uc-chip uc-chip-removable" data-chip-id="@option.Id">
+                <span>@option.Label</span>
+                <button type="button" class="uc-chip-remove" data-chip-remove aria-label="Remove @option.Label">×</button>
+            </span>
+        }
+        <span class="small text-muted @(selectedOptions.Any() ? "d-none" : "")" data-chip-empty>Nothing selected yet — add from the list below.</span>
+    </div>
+
+    <div data-chip-inputs>
+        @foreach (var option in selectedOptions)
+        {
+            <input type="hidden" name="@Model.FieldName" value="@option.Id" data-chip-input />
+        }
+    </div>
+
+    <div class="input-group uc-chip-add">
+        <label class="visually-hidden" for="@selectId">Add to @Model.Title</label>
+        <select class="form-select" id="@selectId" data-chip-select>
+            <option value="">Add @Model.Title.ToLowerInvariant()…</option>
+            @foreach (var option in Model.Options)
+            {
+                <option value="@option.Id" disabled="@(selectedIds.Contains(option.Id) ? "disabled" : null)">@option.Label</option>
+            }
+        </select>
+        <button class="btn uc-btn-soft" type="button" data-chip-add>Add</button>
+    </div>
+</div>

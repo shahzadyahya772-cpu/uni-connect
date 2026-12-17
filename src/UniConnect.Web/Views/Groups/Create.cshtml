@@ -1,0 +1,186 @@
+@model CreateGroupViewModel
+@{
+    ViewData["Title"] = "Create a group";
+    var isStudy = string.Equals(Model.GroupType, "Study", StringComparison.OrdinalIgnoreCase);
+}
+
+<nav aria-label="Breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-controller="Groups" asp-action="Mine">My Groups</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Create group</li>
+    </ol>
+</nav>
+
+<div class="uc-page-head mb-4">
+    <span class="uc-eyebrow">Start something</span>
+    <h1 class="display-6 fw-bold mb-1">Create a group</h1>
+    <p class="text-muted mb-0">Set up a sports squad or a study circle. You'll be added as its first member automatically, and the capacity limit is enforced from day one.</p>
+</div>
+
+<form asp-controller="Groups" asp-action="Create" method="post" id="create-group-form">
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-8">
+            <section class="uc-card p-4 p-lg-5 mb-4">
+                <h2 class="h5 fw-bold mb-1">What kind of group is it?</h2>
+                <p class="small text-muted mb-3">This decides which details we ask for and how the group is matched to students.</p>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <input class="btn-check uc-type-radio" type="radio" name="GroupType" id="type-sports" value="Sports"
+                               checked="@(!isStudy)" data-group-type />
+                        <label class="uc-type-option" for="type-sports">
+                            <span class="uc-type-icon" aria-hidden="true">🏏</span>
+                            <span>
+                                <span class="fw-bold d-block">Sports group</span>
+                                <span class="small text-muted d-block">Cricket, futsal, badminton and more — with a schedule, venue and open roles.</span>
+                            </span>
+                        </label>
+                    </div>
+                    <div class="col-md-6">
+                        <input class="btn-check uc-type-radio" type="radio" name="GroupType" id="type-study" value="Study"
+                               checked="@isStudy" data-group-type />
+                        <label class="uc-type-option" for="type-study">
+                            <span class="uc-type-icon" aria-hidden="true">📚</span>
+                            <span>
+                                <span class="fw-bold d-block">Study group</span>
+                                <span class="small text-muted d-block">A circle around one subject and level, for notes, revision and problem sets.</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Name" class="form-label fw-semibold"></label>
+                    <input asp-for="Name" class="form-control form-control-lg" placeholder="e.g. UET Tigers Cricket XI or OOP Problem Solvers" />
+                    <span asp-validation-for="Name" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Description" class="form-label fw-semibold"></label>
+                    <textarea asp-for="Description" class="form-control" rows="4"
+                              placeholder="What does the group do, who is it for, and what should members expect?"></textarea>
+                    <div class="form-text">10–1000 characters. Clear descriptions get more relevant join requests.</div>
+                    <span asp-validation-for="Description" class="text-danger small"></span>
+                </div>
+
+                <div id="sports-fields" class="uc-form-section @(isStudy ? "d-none" : "")" data-group-section="Sports">
+                    <div class="uc-form-section-head">
+                        <span class="uc-section-icon" aria-hidden="true">🏆</span>
+                        <div>
+                            <h3 class="h6 fw-bold mb-0">Sports details</h3>
+                            <p class="small text-muted mb-0">Tell players what the sport is, when you play and where.</p>
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label asp-for="SportType" class="form-label fw-semibold"></label>
+                            <input asp-for="SportType" class="form-control" placeholder="e.g. Cricket" list="sport-suggestions" />
+                            <datalist id="sport-suggestions">
+                                <option value="Cricket"></option>
+                                <option value="Futsal"></option>
+                                <option value="Football"></option>
+                                <option value="Badminton"></option>
+                                <option value="Table Tennis"></option>
+                                <option value="Basketball"></option>
+                            </datalist>
+                            <span asp-validation-for="SportType" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Location" class="form-label fw-semibold"></label>
+                            <input asp-for="Location" class="form-control" placeholder="e.g. UET Main Ground" />
+                            <span asp-validation-for="Location" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Schedule" class="form-label fw-semibold"></label>
+                            <input asp-for="Schedule" class="form-control" placeholder="e.g. Saturday Evening" />
+                            <div class="form-text">Include the day and time of day (Morning, Afternoon or Evening) so schedule matching works.</div>
+                            <span asp-validation-for="Schedule" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="NeededRoles" class="form-label fw-semibold"></label>
+                            <input asp-for="NeededRoles" class="form-control" placeholder="e.g. Bowler, All-rounder, Wicket-keeper" />
+                            <div class="form-text">Optional. Comma-separated roles shown as open slots on the group page.</div>
+                            <span asp-validation-for="NeededRoles" class="text-danger small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="study-fields" class="uc-form-section @(isStudy ? "" : "d-none")" data-group-section="Study">
+                    <div class="uc-form-section-head">
+                        <span class="uc-section-icon" aria-hidden="true">📚</span>
+                        <div>
+                            <h3 class="h6 fw-bold mb-0">Study details</h3>
+                            <p class="small text-muted mb-0">Pick the subject and level so students looking for the same course find you.</p>
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <label asp-for="SubjectId" class="form-label fw-semibold"></label>
+                            <select asp-for="SubjectId" class="form-select">
+                                <option value="">Choose a subject…</option>
+                                @foreach (var subject in Model.SubjectOptions)
+                                {
+                                    <option value="@subject.Id">@subject.Label</option>
+                                }
+                            </select>
+                            <span asp-validation-for="SubjectId" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-5">
+                            <label asp-for="Level" class="form-label fw-semibold"></label>
+                            <select asp-for="Level" class="form-select">
+                                <option value="">Choose a level…</option>
+                                @foreach (var level in UiConstants.Levels)
+                                {
+                                    <option value="@level">@level</option>
+                                }
+                            </select>
+                            <span asp-validation-for="Level" class="text-danger small"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="uc-sidebar-sticky">
+                <section class="uc-card p-4 mb-4">
+                    <div class="uc-eyebrow mb-2">Membership limit</div>
+                    <label asp-for="MaxCapacity" class="form-label fw-semibold"></label>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <button type="button" class="btn btn-outline-secondary uc-stepper-btn" data-capacity-step="-1" aria-label="Decrease capacity">−</button>
+                        <input asp-for="MaxCapacity" class="form-control text-center fw-bold fs-5" type="number" min="2" max="30" step="1" data-capacity-input />
+                        <button type="button" class="btn btn-outline-secondary uc-stepper-btn" data-capacity-step="1" aria-label="Increase capacity">+</button>
+                    </div>
+                    <div class="form-text mb-1">Between 2 and 30. Includes you as the first member.</div>
+                    <span asp-validation-for="MaxCapacity" class="text-danger small"></span>
+                    <div class="uc-capacity-note mt-3">
+                        <span aria-hidden="true">🛡️</span>
+                        <span>Once the group reaches this limit, new join requests and invites are rejected automatically.</span>
+                    </div>
+                </section>
+
+                <section class="uc-card p-4 mb-4">
+                    <h2 class="h6 fw-bold mb-2">Ready to launch?</h2>
+                    <div asp-validation-summary="ModelOnly" class="uc-validation-summary text-danger small mb-3"></div>
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn uc-btn-primary btn-lg">Create group</button>
+                        <a class="btn btn-outline-secondary" asp-controller="Groups" asp-action="Mine">Cancel</a>
+                    </div>
+                </section>
+
+                <section class="uc-card uc-tips p-4">
+                    <h2 class="h6 fw-bold mb-2">Tips for a great group</h2>
+                    <ul class="small text-muted mb-0 ps-3">
+                        <li class="mb-2">Use a name people will recognise when browsing.</li>
+                        <li class="mb-2">Mention the day and time of day in the schedule so matching picks it up.</li>
+                        <li>Keep the capacity realistic — full groups show as closed to new members.</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

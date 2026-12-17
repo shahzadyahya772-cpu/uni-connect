@@ -1,0 +1,200 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var dashboardUrl = Url.Action("Index", "Dashboard") ?? "/Dashboard";
+}
+
+<div class="uc-page-head d-flex flex-column flex-xl-row justify-content-between align-items-xl-end gap-3 mb-4">
+    <div>
+        <span class="uc-eyebrow">Dashboard</span>
+        <h1 class="display-6 fw-bold mb-1">Welcome back, @Model.FirstName</h1>
+        <p class="text-muted mb-0">Here are the peers and groups that fit your interests, subjects and skills right now.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 uc-quick-chips">
+        <a class="uc-quick-chip" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.SportsGroups">
+            <span aria-hidden="true">🏏</span> Sports Groups
+        </a>
+        <a class="uc-quick-chip" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.StudyPartners">
+            <span aria-hidden="true">📚</span> Study Partners
+        </a>
+        <a class="uc-quick-chip" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.SkillExchange">
+            <span aria-hidden="true">🔄</span> Skill Exchange
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-xl-8">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h5 fw-bold mb-0">Your match feed</h2>
+            <span class="small text-muted">@Model.MatchCards.Count @(Model.MatchCards.Count == 1 ? "suggestion" : "suggestions") · ranked by fit</span>
+        </div>
+
+        @if (!Model.HasMatches)
+        {
+            <div class="uc-card uc-empty p-5 text-center">
+                <div class="uc-empty-icon" aria-hidden="true">✨</div>
+                <h3 class="h5 fw-bold">No strong matches yet</h3>
+                <p class="text-muted mb-4">Add a few interests, subjects and skills to your profile, then come back — the matching engine needs a little signal to work with.</p>
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <a class="btn uc-btn-primary" asp-controller="Profile" asp-action="Edit">Complete your profile</a>
+                    <a class="btn btn-outline-secondary" asp-controller="Browse" asp-action="Index">Browse everything</a>
+                </div>
+            </div>
+        }
+        else
+        {
+            @foreach (var card in Model.MatchCards)
+            {
+                <article class="uc-card uc-match-card p-4 mb-3">
+                    <div class="d-flex flex-column flex-sm-row gap-3">
+                        <div class="uc-avatar uc-avatar-lg tone-@card.AvatarTone flex-shrink-0">@card.Initials</div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
+                                <div class="min-w-0">
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <span class="badge @(card.IsReciprocal ? "uc-badge-soft-teal" : card.IsGroup ? "uc-badge-soft-teal" : "uc-badge-soft-primary")">@card.KindLabel</span>
+                                        <span class="uc-score-pill">@card.Score pts</span>
+                                        @if (card.IsGroup && card.IsGroupFull)
+                                        {
+                                            <span class="badge text-bg-danger">Full</span>
+                                        }
+                                    </div>
+                                    <h3 class="h5 fw-bold mb-1 text-truncate">
+                                        @if (card.IsGroup)
+                                        {
+                                            <a asp-controller="Groups" asp-action="Details" asp-route-id="@card.GroupId" class="text-decoration-none text-reset">@card.DisplayName</a>
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="Profile" asp-action="Index" asp-route-id="@card.StudentId" class="text-decoration-none text-reset">@card.DisplayName</a>
+                                        }
+                                    </h3>
+                                    <div class="small text-muted">@card.ContextLine</div>
+                                </div>
+
+                                <div class="flex-shrink-0">
+                                    @if (card.IsGroup)
+                                    {
+                                        <a asp-controller="Groups" asp-action="Details" asp-route-id="@card.GroupId" class="btn btn-sm uc-btn-primary px-3">View group</a>
+                                    }
+                                    else
+                                    {
+                                        <form asp-controller="Connections" asp-action="Create" method="post" class="d-inline">
+                                            <input type="hidden" name="toStudentId" value="@card.StudentId" />
+                                            <input type="hidden" name="type" value="@card.SuggestedConnectionType" />
+                                            <input type="hidden" name="matchReason" value="@UiConstants.Truncate(card.Reason, 499)" />
+                                            <input type="hidden" name="returnUrl" value="@dashboardUrl" />
+                                            <button type="submit" class="btn btn-sm uc-btn-primary px-3">Connect</button>
+                                        </form>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="uc-why-box mt-3">
+                                <span class="uc-why-label">Why this match</span>
+                                <span>@card.Reason</span>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            }
+        }
+    </div>
+
+    <div class="col-xl-4">
+        <div class="uc-card p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-bold text-uppercase text-muted uc-ls-1 mb-0">Your groups</h2>
+                <a asp-controller="Groups" asp-action="Mine" class="small text-decoration-none fw-semibold">View all</a>
+            </div>
+
+            @if (!Model.YourGroups.Any())
+            {
+                <p class="text-muted small mb-3">You haven't joined any groups yet. Find a team or study circle that fits your profile.</p>
+                <a asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.SportsGroups" class="btn btn-sm uc-btn-soft w-100">Find a group</a>
+            }
+            else
+            {
+                @foreach (var group in Model.YourGroups)
+                {
+                    <a asp-controller="Groups" asp-action="Details" asp-route-id="@group.GroupId" class="uc-side-group d-block text-decoration-none text-reset mb-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-truncate">@group.Name</div>
+                                <div class="small text-muted text-truncate">@group.GroupKind · @group.Role@(group.IsOwner ? " · Owner" : "")</div>
+                            </div>
+                            <span class="small fw-bold text-@group.CapacityTone text-nowrap">@group.AcceptedCount / @group.MaxCapacity</span>
+                        </div>
+                        <div class="progress uc-progress" role="progressbar" aria-label="@group.Name capacity" aria-valuenow="@group.AcceptedCount" aria-valuemin="0" aria-valuemax="@group.MaxCapacity">
+                            <div class="progress-bar bg-@group.CapacityTone" style="width: @group.CapacityPercent%"></div>
+                        </div>
+                        <div class="small text-muted mt-1">@(group.IsFull ? "Full — join requests blocked" : $"{group.MaxCapacity - group.AcceptedCount} open")</div>
+                    </a>
+                }
+                <a asp-controller="Groups" asp-action="Create" class="btn btn-sm btn-outline-secondary w-100 mt-1">+ Create group</a>
+            }
+        </div>
+
+        <div class="uc-card p-4 mb-4">
+            <h2 class="h6 fw-bold text-uppercase text-muted uc-ls-1 mb-3">Activity stats</h2>
+            <div class="row g-3">
+                <div class="col-6">
+                    <div class="uc-stat-tile">
+                        <div class="uc-stat-num">@Model.Stats.ActiveConnections</div>
+                        <div class="uc-stat-label">Active connections</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="uc-stat-tile">
+                        <div class="uc-stat-num">@Model.Stats.PendingRequests</div>
+                        <div class="uc-stat-label">Pending requests</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="uc-stat-tile">
+                        <div class="uc-stat-num">@Model.Stats.SkillsExchanged</div>
+                        <div class="uc-stat-label">Skills exchanged</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="uc-stat-tile">
+                        <div class="uc-stat-num">@Model.Stats.GroupsJoined</div>
+                        <div class="uc-stat-label">Groups joined</div>
+                    </div>
+                </div>
+            </div>
+            <a asp-controller="Connections" asp-action="Index" class="btn btn-sm btn-outline-secondary w-100 mt-3">Open connections</a>
+        </div>
+
+        <div class="uc-card uc-nudge-card p-4">
+            @if (Model.ProfileIsComplete)
+            {
+                <div class="d-flex align-items-center gap-3 mb-2">
+                    <div class="uc-nudge-icon">🎉</div>
+                    <div>
+                        <div class="uc-eyebrow mb-1">Complete your profile</div>
+                        <h2 class="h6 fw-bold mb-0">Profile complete — 100%</h2>
+                    </div>
+                </div>
+                <p class="small text-muted mb-3">Your profile gives the matching engine the richest possible signal.</p>
+                <a asp-controller="Profile" asp-action="Index" class="btn btn-sm btn-outline-secondary w-100">View profile</a>
+            }
+            else
+            {
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div>
+                        <div class="uc-eyebrow mb-1">Complete your profile</div>
+                        <div class="fw-bold">@Model.ProfileStrength% complete</div>
+                    </div>
+                    <div class="uc-nudge-icon">⚡</div>
+                </div>
+                <div class="progress uc-progress mb-3" role="progressbar" aria-label="Profile strength" aria-valuenow="@Model.ProfileStrength" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar bg-primary" style="width: @Model.ProfileStrength%"></div>
+                </div>
+                <p class="small text-muted mb-3">@Model.StrengthTips.FirstOrDefault()</p>
+                <a asp-controller="Profile" asp-action="Edit" class="btn btn-sm uc-btn-primary w-100">Complete your profile</a>
+            }
+        </div>
+    </div>
+</div>

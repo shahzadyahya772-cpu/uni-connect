@@ -1,0 +1,110 @@
+@model MyGroupsViewModel
+@{
+    ViewData["Title"] = "My Groups";
+    var browseUrl = Url.Action("Index", "Browse") ?? "/Browse";
+}
+
+<div class="uc-page-head d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
+    <div>
+        <span class="uc-eyebrow">My groups</span>
+        <h1 class="display-6 fw-bold mb-1">Your teams &amp; study circles</h1>
+        <p class="text-muted mb-0">Every group you've joined, with live capacity and the requests waiting for your decision.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" asp-controller="Browse" asp-action="Index">Find a group</a>
+        <a class="btn uc-btn-primary" asp-controller="Groups" asp-action="Create">+ Create group</a>
+    </div>
+</div>
+
+@if (!Model.Groups.Any())
+{
+    <div class="uc-card uc-empty p-5 text-center">
+        <div class="uc-empty-icon" aria-hidden="true">🏏</div>
+        <h2 class="h4 fw-bold">You haven't joined any groups yet</h2>
+        <p class="text-muted mb-4 mx-auto" style="max-width: 520px;">
+            Join a cricket squad, a study circle for your toughest course, or start your own group and invite classmates.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a class="btn uc-btn-primary" asp-controller="Browse" asp-action="Index" asp-route-tab="@BrowseTabs.SportsGroups">Browse groups</a>
+            <a class="btn btn-outline-secondary" asp-controller="Groups" asp-action="Create">Create a group</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-sm-4">
+            <div class="uc-card uc-stat-tile h-100">
+                <div class="uc-stat-num">@Model.Groups.Count</div>
+                <div class="uc-stat-label">Active memberships</div>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="uc-card uc-stat-tile h-100">
+                <div class="uc-stat-num">@Model.OwnedCount</div>
+                <div class="uc-stat-label">Groups you lead</div>
+            </div>
+        </div>
+        <div class="col-sm-4">
+            <div class="uc-card uc-stat-tile h-100">
+                <div class="uc-stat-num">@Model.PendingRequestTotal</div>
+                <div class="uc-stat-label">Join requests awaiting you</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        @foreach (var group in Model.Groups)
+        {
+            <div class="col-md-6 col-xl-4">
+                <article class="uc-card uc-result-card h-100 p-4 d-flex flex-column">
+                    <div class="d-flex align-items-start gap-3 mb-3">
+                        <div class="uc-avatar uc-avatar-lg tone-@group.AvatarTone flex-shrink-0">@group.Initials</div>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex flex-wrap gap-2 mb-1">
+                                <span class="badge uc-badge-soft-primary">@group.GroupKind</span>
+                                <span class="badge uc-badge-soft-teal">@group.Tag</span>
+                                @if (group.IsOwner)
+                                {
+                                    <span class="badge uc-badge-soft-warning">Owner</span>
+                                }
+                            </div>
+                            <h2 class="h5 fw-bold mb-0">
+                                <a class="text-decoration-none text-reset" asp-controller="Groups" asp-action="Details" asp-route-id="@group.GroupId">@group.Name</a>
+                            </h2>
+                            <div class="small text-muted mt-1">@(group.IsOwner ? "You lead this group" : $"Your role: {group.Role}")</div>
+                        </div>
+                    </div>
+
+                    <div class="small text-muted d-flex flex-column gap-1 mb-3">
+                        <span>🗓 @group.ScheduleSummary</span>
+                        <span>📍 @group.LocationSummary</span>
+                    </div>
+
+                    @if (group.PendingRequestCount > 0)
+                    {
+                        <div class="uc-alert uc-alert-warning small mb-3">
+                            <span class="uc-alert-icon" aria-hidden="true">!</span>
+                            <span><strong>@group.PendingRequestCount @(group.PendingRequestCount == 1 ? "join request" : "join requests")</strong> waiting for your decision.</span>
+                        </div>
+                    }
+
+                    <div class="mt-auto">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-semibold">@group.AcceptedCount / @group.MaxCapacity @group.CapacityUnit</span>
+                            <span class="text-muted">@(group.IsFull ? "Full" : $"{group.MaxCapacity - group.AcceptedCount} open")</span>
+                        </div>
+                        <div class="progress uc-progress mb-3" role="progressbar" aria-label="@group.Name capacity"
+                             aria-valuenow="@group.AcceptedCount" aria-valuemin="0" aria-valuemax="@group.MaxCapacity">
+                            <div class="progress-bar bg-@group.CapacityTone" style="width: @group.CapacityPercent%"></div>
+                        </div>
+                        <a class="btn btn-sm @(group.IsOwner && group.PendingRequestCount > 0 ? "uc-btn-primary" : "btn-outline-secondary") w-100"
+                           asp-controller="Groups" asp-action="Details" asp-route-id="@group.GroupId">
+                            @(group.IsOwner ? "Manage group" : "View group")
+                        </a>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+}

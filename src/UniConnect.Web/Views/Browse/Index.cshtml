@@ -1,0 +1,158 @@
+@model BrowseViewModel
+@{
+    ViewData["Title"] = "Browse";
+    var allPrimaryChecked = Model.PrimaryFilters.Any(f => f.IsChecked);
+}
+
+<div class="uc-page-head d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
+    <div>
+        <span class="uc-eyebrow">Browse &amp; search</span>
+        <h1 class="display-6 fw-bold mb-1">Find your next match</h1>
+        <p class="text-muted mb-0">Search groups and peers, filter by what matters, and see the reason behind every suggestion.</p>
+    </div>
+    <a class="btn btn-outline-secondary align-self-start align-self-lg-auto" asp-controller="Groups" asp-action="Create">+ Create a group</a>
+</div>
+
+<nav class="uc-tabs mb-3" aria-label="Browse categories">
+    <a class="uc-tab browse-tab @(Model.ActiveTab == BrowseTabs.SportsGroups ? "active" : "")"
+       href="@Model.SportsGroupsTabUrl" data-browse-tab="@BrowseTabs.SportsGroups"
+       aria-current="@(Model.ActiveTab == BrowseTabs.SportsGroups ? "page" : null)">
+        <span aria-hidden="true">🏆</span> Sports Groups
+    </a>
+    <a class="uc-tab browse-tab @(Model.ActiveTab == BrowseTabs.StudyPartners ? "active" : "")"
+       href="@Model.StudyPartnersTabUrl" data-browse-tab="@BrowseTabs.StudyPartners"
+       aria-current="@(Model.ActiveTab == BrowseTabs.StudyPartners ? "page" : null)">
+        <span aria-hidden="true">📚</span> Study Partners
+    </a>
+    <a class="uc-tab browse-tab @(Model.ActiveTab == BrowseTabs.SkillExchange ? "active" : "")"
+       href="@Model.SkillExchangeTabUrl" data-browse-tab="@BrowseTabs.SkillExchange"
+       aria-current="@(Model.ActiveTab == BrowseTabs.SkillExchange ? "page" : null)">
+        <span aria-hidden="true">🔄</span> Skill Exchange
+    </a>
+</nav>
+
+<div class="row g-4 align-items-start">
+    <!-- Left filter panel. The form lives here; the search bar below joins it via the form attribute. -->
+    <div class="col-lg-4 col-xl-3">
+        <div class="d-lg-none mb-3">
+            <button class="btn btn-outline-secondary w-100" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#browseFilters" aria-expanded="false" aria-controls="browseFilters">
+                ☰ Filters
+            </button>
+        </div>
+
+        <div class="collapse d-lg-block" id="browseFilters">
+            <form id="browse-filter-form" class="uc-card uc-filter-panel p-3 p-xl-4" method="get"
+                  action="@Url.Action("Index", "Browse")" data-browse-form autocomplete="off"
+                  data-results-url="@Url.Action("Results", "Browse")">
+                <input type="hidden" name="tab" value="@Model.ActiveTab" data-browse-tab-input />
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 fw-bold mb-0">Filters</h2>
+                    <a class="small fw-semibold text-decoration-none" asp-controller="Browse" asp-action="Index"
+                       asp-route-tab="@Model.ActiveTab" data-browse-reset-link>Reset all</a>
+                </div>
+
+                <div class="uc-filter-group">
+                    <h3 class="uc-filter-title">@Model.PrimaryFilterTitle</h3>
+                    <p class="uc-filter-subtitle">@(Model.ActiveTab == BrowseTabs.SportsGroups ? "Match a sport or a study subject." : "Pick one or more to narrow results.")</p>
+                    <div class="uc-check-grid @(Model.PrimaryFilterTitle == "Sport or subject" ? "" : "uc-check-grid-scroll")">
+                        @for (var i = 0; i < Model.PrimaryFilters.Count; i++)
+                        {
+                            var filter = Model.PrimaryFilters[i];
+                            var inputId = $"primary-filter-{i}";
+                            <div class="form-check uc-check">
+                                <input class="form-check-input" type="checkbox" name="@filter.Group" value="@filter.Value"
+                                       id="@inputId" checked="@filter.IsChecked" />
+                                <label class="form-check-label" for="@inputId">@filter.Label</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                @if (Model.SecondaryFilters.Any())
+                {
+                    <div class="uc-filter-group">
+                        <h3 class="uc-filter-title">@Model.SecondaryFilterTitle</h3>
+                        <div class="d-flex flex-column gap-2">
+                            @for (var i = 0; i < Model.SecondaryFilters.Count; i++)
+                            {
+                                var filter = Model.SecondaryFilters[i];
+                                var inputId = $"secondary-filter-{i}";
+                                <div class="form-check uc-check">
+                                    <input class="form-check-input" type="checkbox" name="@filter.Group" value="@filter.Value"
+                                           id="@inputId" checked="@filter.IsChecked" />
+                                    <label class="form-check-label" for="@inputId">@filter.Label</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (Model.ShowOpenOnly)
+                {
+                    <div class="uc-filter-group">
+                        <h3 class="uc-filter-title">Availability</h3>
+                        <div class="form-check form-switch uc-switch mb-3">
+                            <input class="form-check-input" type="checkbox" role="switch" name="openOnly" value="true"
+                                   id="open-only-switch" checked="@Model.Query.OpenOnly" />
+                            <label class="form-check-label fw-semibold" for="open-only-switch">Open groups only</label>
+                        </div>
+                    </div>
+                }
+
+                @if (Model.ShowAvailabilityFilters)
+                {
+                    <div class="uc-filter-group">
+                        <h3 class="uc-filter-title">Free days</h3>
+                        <div class="uc-pill-check-grid">
+                            @for (var i = 0; i < Model.DayFilters.Count; i++)
+                            {
+                                var filter = Model.DayFilters[i];
+                                var inputId = $"day-filter-{i}";
+                                <input class="btn-check" type="checkbox" name="day" value="@filter.Value" id="@inputId" checked="@filter.IsChecked" />
+                                <label class="btn uc-pill-check" for="@inputId">@filter.Label</label>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="uc-filter-group">
+                        <h3 class="uc-filter-title">Time of day</h3>
+                        <div class="uc-pill-check-grid uc-pill-check-grid-3">
+                            @for (var i = 0; i < Model.SlotFilters.Count; i++)
+                            {
+                                var filter = Model.SlotFilters[i];
+                                var inputId = $"slot-filter-{i}";
+                                <input class="btn-check" type="checkbox" name="slot" value="@filter.Value" id="@inputId" checked="@filter.IsChecked" />
+                                <label class="btn uc-pill-check" for="@inputId">@filter.Label</label>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <button type="submit" class="btn uc-btn-primary w-100 d-lg-none">Apply filters</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-8 col-xl-9">
+        <div class="uc-search-bar uc-card mb-4">
+            <span class="uc-search-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="m20 20-3.5-3.5"></path>
+                </svg>
+            </span>
+            <label class="visually-hidden" for="browse-search">Search @Model.ActiveTabLabel</label>
+            <input id="browse-search" class="form-control form-control-lg border-0 shadow-none" type="search"
+                   name="q" value="@Model.Query.Q" form="browse-filter-form" placeholder="@Model.SearchPlaceholder"
+                   autocomplete="off" data-browse-search />
+            <button class="btn uc-btn-primary px-4" type="submit" form="browse-filter-form">Search</button>
+        </div>
+
+        <div id="browse-results" data-browse-results aria-live="polite">
+            <partial name="_BrowseResults" model="Model.Results" />
+        </div>
+    </div>
+</div>

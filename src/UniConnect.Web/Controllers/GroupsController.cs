@@ -122,7 +122,36 @@ public class GroupsController : Controller
         var openSpots = group.RemainingCapacity(acceptedCount);
         var isOwner = group.CreatedByStudentId == currentId;
         var viewerMembership = group.Memberships.FirstOrDefault(m => m.StudentId == currentId);
-        var isSports = group is SportsGroup;
+        var sportsGroup = group as SportsGroup;
+        var isSports = sportsGroup is not null;
+
+        var acceptedRoles = acceptedMemberships.Select(m => m.Role).ToList();
+        var openSlotLabels = sportsGroup is not null
+            ? sportsGroup.GetRemainingOpenSlotLabels(acceptedRoles, openSpots)
+            : Enumerable.Range(0, openSpots).Select(i => group.GetOpenSlotLabel(i)).ToList();
+
+        var roleRequirements = sportsGroup?.RoleRequirements ?? Array.Empty<RoleRequirement>();
+        var roleCounts = acceptedRoles
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .GroupBy(r => r.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var roleBreakdown = roleRequirements
+            .Select(req => new RoleRequirementProgressViewModel
+            {
+                RoleName = req.RoleName,
+                RequiredCount = req.Count,
+                FilledCount = roleCounts.GetValueOrDefault(req.RoleName, 0),
+                HasExplicitCount = req.HasExplicitCount
+            })
+            .ToList();
+
+        var inviteSuggestions = isSports
+            ? roleRequirements.Select(r => r.RoleName)
+                .Concat(UiConstants.SportsRoles)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : new List<string> { "Member", "Note-taker", "Presenter", "Group Leader" };
 
         var model = new GroupDetailViewModel
         {
@@ -161,8 +190,8 @@ public class GroupsController : Controller
                 IsOwner = m.StudentId == group.CreatedByStudentId,
                 IsCurrentUser = m.StudentId == currentId
             }).ToList(),
-            OpenSlots = Enumerable.Range(0, openSpots)
-                .Select(i => new RosterSlotViewModel { Index = i, Label = group.GetOpenSlotLabel(i) })
+            OpenSlots = openSlotLabels
+                .Select((label, i) => new RosterSlotViewModel { Index = i, Label = label })
                 .ToList(),
             NextEventTitle = isSports ? "Next scheduled match" : "Next study session",
             NextEventValue = group.ScheduleSummary,
@@ -173,9 +202,10 @@ public class GroupsController : Controller
                 ? $"UniConnect enforces the {group.MaxCapacity}-player limit for this group. Join requests are blocked as soon as {group.MaxCapacity} players are accepted — currently {acceptedCount}/{group.MaxCapacity} filled."
                 : $"UniConnect enforces the {group.MaxCapacity}-member limit for this circle. Join requests are blocked as soon as {group.MaxCapacity} members are accepted — currently {acceptedCount}/{group.MaxCapacity} filled.",
             InviteRoleDefault = "Member",
-            InviteRoleSuggestions = isSports
-                ? UiConstants.SportsRoles.ToList()
-                : new List<string> { "Member", "Note-taker", "Presenter", "Group Leader" }
+            InviteRoleSuggestions = inviteSuggestions,
+            RoleBreakdown = roleBreakdown,
+            HasExplicitRoleCounts = roleRequirements.Any(r => r.HasExplicitCount),
+            TotalRequiredRolesCount = roleRequirements.Any(r => r.HasExplicitCount) ? roleRequirements.Sum(r => r.Count) : 0
         };
 
         if (isOwner)
@@ -192,6 +222,7 @@ public class GroupsController : Controller
                     AvatarTone = UiConstants.Tone(m.StudentId),
                     RegistrationNo = m.Student?.RegistrationNo ?? string.Empty,
                     Semester = m.Student?.Semester ?? 0,
+                    RequestedRole = string.IsNullOrWhiteSpace(m.Role) ? "Member" : m.Role,
                     RequestedAtUtc = m.RequestedAtUtc,
                     RequestedAgo = UiConstants.TimeAgo(m.RequestedAtUtc)
                 })
@@ -252,6 +283,7 @@ public class GroupsController : Controller
 
         model.GroupType = string.Equals(model.GroupType, "Study", StringComparison.OrdinalIgnoreCase) ? "Study" : "Sports";
 
+        string formattedNeededRoles = string.Empty;
         if (model.GroupType == "Sports")
         {
             if (string.IsNullOrWhiteSpace(model.SportType))
@@ -267,6 +299,30 @@ public class GroupsController : Controller
             if (string.IsNullOrWhiteSpace(model.Location))
             {
                 ModelState.AddModelError(nameof(CreateGroupViewModel.Location), "Location is required for a sports group.");
+            }
+
+            var (reqs, reqError) = BuildRoleRequirements(model.RoleNames, model.RoleCounts, model.MaxCapacity);
+            if (reqError is not null)
+            {
+                ModelState.AddModelError(nameof(CreateGroupViewModel.NeededRoles), reqError);
+            }
+            else if (reqs.Count > 0)
+            {
+                formattedNeededRoles = SportsGroup.FormatRoleRequirements(reqs);
+                if (formattedNeededRoles.Length > 250)
+                {
+                    ModelState.AddModelError(nameof(CreateGroupViewModel.NeededRoles), "Too many custom roles — please shorten the role names or remove a few rows.");
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(model.NeededRoles))
+            {
+                var parsed = SportsGroup.ParseRoleRequirements(model.NeededRoles);
+                if (parsed.Any(r => r.HasExplicitCount) && parsed.Sum(r => r.Count) > model.MaxCapacity)
+                {
+                    ModelState.AddModelError(nameof(CreateGroupViewModel.NeededRoles),
+                        $"Total required role slots ({parsed.Sum(r => r.Count)}) cannot exceed max capacity ({model.MaxCapacity}).");
+                }
+                formattedNeededRoles = model.NeededRoles.Trim();
             }
         }
         else
@@ -312,7 +368,7 @@ public class GroupsController : Controller
                 SportType = model.SportType!.Trim(),
                 Schedule = model.Schedule!.Trim(),
                 Location = model.Location!.Trim(),
-                NeededRoles = string.IsNullOrWhiteSpace(model.NeededRoles) ? string.Empty : model.NeededRoles.Trim()
+                NeededRoles = formattedNeededRoles
             };
         }
         else
@@ -348,7 +404,7 @@ public class GroupsController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> RequestToJoin(int groupId, CancellationToken cancellationToken)
+    public async Task<IActionResult> RequestToJoin(int groupId, string? role, CancellationToken cancellationToken)
     {
         var currentId = _userManager.GetUserId(User);
         if (string.IsNullOrWhiteSpace(currentId))
@@ -356,7 +412,7 @@ public class GroupsController : Controller
             return Challenge();
         }
 
-        var result = await _membershipService.RequestToJoinAsync(groupId, currentId, cancellationToken);
+        var result = await _membershipService.RequestToJoinAsync(groupId, currentId, role, cancellationToken);
         TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
 
         if (result.Error == MembershipError.GroupNotFound)
@@ -368,7 +424,7 @@ public class GroupsController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Respond(int membershipId, int groupId, bool accept, CancellationToken cancellationToken)
+    public async Task<IActionResult> Respond(int membershipId, int groupId, bool accept, string? role, CancellationToken cancellationToken)
     {
         var currentId = _userManager.GetUserId(User);
         if (string.IsNullOrWhiteSpace(currentId))
@@ -376,9 +432,78 @@ public class GroupsController : Controller
             return Challenge();
         }
 
-        var result = await _membershipService.RespondToRequestAsync(membershipId, currentId, accept, cancellationToken);
+        var result = await _membershipService.RespondToRequestAsync(membershipId, currentId, accept, role, cancellationToken);
         TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
         return RedirectToAction(nameof(Details), new { id = groupId });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> UpdateRoleRequirements(
+        int groupId,
+        List<string>? roleNames,
+        List<int?>? roleCounts,
+        CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var group = await _db.SportsGroups.FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
+        if (group is null)
+        {
+            TempData["Error"] = "Sports group not found.";
+            return RedirectToAction(nameof(Mine));
+        }
+
+        if (!string.Equals(group.CreatedByStudentId, currentId, StringComparison.Ordinal))
+        {
+            TempData["Error"] = "Only the group owner can update role requirements.";
+            return RedirectToAction(nameof(Details), new { id = groupId });
+        }
+
+        var (reqs, error) = BuildRoleRequirements(roleNames ?? new List<string>(), roleCounts ?? new List<int?>(), group.MaxCapacity);
+        if (error is not null)
+        {
+            TempData["Error"] = error;
+            return RedirectToAction(nameof(Details), new { id = groupId });
+        }
+
+        var formatted = SportsGroup.FormatRoleRequirements(reqs);
+        if (formatted.Length > 250)
+        {
+            TempData["Error"] = "Too many custom roles — please shorten the role names or remove a few rows.";
+            return RedirectToAction(nameof(Details), new { id = groupId });
+        }
+
+        group.NeededRoles = formatted;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        TempData["Success"] = reqs.Count == 0
+            ? "Custom role requirements cleared."
+            : "Role requirements updated.";
+        return RedirectToAction(nameof(Details), new { id = groupId });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Delete(int groupId, CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var result = await _membershipService.DeleteGroupAsync(groupId, currentId, cancellationToken);
+        TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
+
+        if (!result.Succeeded && result.Error == MembershipError.NotGroupOwner)
+        {
+            return RedirectToAction(nameof(Details), new { id = groupId });
+        }
+
+        return RedirectToAction(nameof(Mine));
     }
 
     [HttpPost]
@@ -399,6 +524,64 @@ public class GroupsController : Controller
         var result = await _membershipService.InviteStudentAsync(groupId, currentId, studentId, role, cancellationToken);
         TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
         return RedirectToAction(nameof(Details), new { id = groupId });
+    }
+
+    private static (List<RoleRequirement> Requirements, string? Error) BuildRoleRequirements(
+        IReadOnlyList<string> roleNames,
+        IReadOnlyList<int?> roleCounts,
+        int maxCapacity)
+    {
+        var result = new List<RoleRequirement>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rowCount = Math.Max(roleNames.Count, roleCounts.Count);
+
+        for (var i = 0; i < rowCount; i++)
+        {
+            var rawName = i < roleNames.Count ? roleNames[i] : string.Empty;
+            var name = (rawName ?? string.Empty).Trim();
+            var count = i < roleCounts.Count ? roleCounts[i] : null;
+
+            if (name.Length == 0 && (!count.HasValue || count.Value == 0))
+            {
+                continue;
+            }
+
+            if (name.Length == 0)
+            {
+                return (new List<RoleRequirement>(), "Each role requirement needs a role name (e.g. Bowler or Batsman).");
+            }
+
+            if (name.Length > 40)
+            {
+                return (new List<RoleRequirement>(), $"Role name “{name[..20]}…” cannot exceed 40 characters.");
+            }
+
+            if (name.Contains(',') || name.Contains(':'))
+            {
+                return (new List<RoleRequirement>(), $"Role name “{name}” cannot contain commas or colons.");
+            }
+
+            if (!count.HasValue || count.Value < 1 || count.Value > 30)
+            {
+                return (new List<RoleRequirement>(), $"Please enter a valid player count (1–30) for “{name}”.");
+            }
+
+            if (!seen.Add(name))
+            {
+                return (new List<RoleRequirement>(), $"Duplicate role “{name}” — combine its count into a single row.");
+            }
+
+            result.Add(new RoleRequirement(name, count.Value, HasExplicitCount: true));
+        }
+
+        var total = result.Sum(r => r.Count);
+        if (total > maxCapacity)
+        {
+            return (new List<RoleRequirement>(),
+                $"Total required role slots ({total}) cannot exceed maximum group capacity ({maxCapacity}).");
+        }
+
+        return (result, null);
     }
 
     private async Task<List<CatalogOption>> LoadSubjectOptionsAsync(CancellationToken cancellationToken) =>

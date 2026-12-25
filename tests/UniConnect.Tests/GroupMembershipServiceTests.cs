@@ -333,4 +333,98 @@ public class GroupMembershipServiceTests
         Assert.Equal(MembershipError.GroupNotFound, result.Error);
         Assert.Empty(await db.GroupMemberships.ToListAsync());
     }
+
+    [Fact]
+    public async Task DeleteGroup_OwnerRemovesGroupAndMemberships()
+    {
+        using var db = TestSupport.CreateDb();
+        var (owner, group) = await SeedCricketGroupAsync(db, maxCapacity: 11, acceptedCount: 3);
+        var service = new GroupMembershipService(db);
+
+        var result = await service.DeleteGroupAsync(group.Id, owner.Id);
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("has been deleted", result.Message);
+        Assert.Null(await db.Groups.FindAsync(group.Id));
+        Assert.Empty(await db.GroupMemberships.Where(m => m.GroupId == group.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task DeleteGroup_NonOwnerOrUnknownGroup_IsBlocked()
+    {
+        using var db = TestSupport.CreateDb();
+        var (_, group) = await SeedCricketGroupAsync(db, maxCapacity: 11, acceptedCount: 2);
+        var outsider = await AddStudentAsync(db, "outsider", "Not Owner");
+        var service = new GroupMembershipService(db);
+
+        var notOwner = await service.DeleteGroupAsync(group.Id, outsider.Id);
+        Assert.False(notOwner.Succeeded);
+        Assert.Equal(MembershipError.NotGroupOwner, notOwner.Error);
+        Assert.NotNull(await db.Groups.FindAsync(group.Id));
+
+        var missing = await service.DeleteGroupAsync(99999, outsider.Id);
+        Assert.False(missing.Succeeded);
+        Assert.Equal(MembershipError.GroupNotFound, missing.Error);
+    }
+
+    [Fact]
+    public async Task RequestAndRespond_PreserveOrAssignCustomRole()
+    {
+        using var db = TestSupport.CreateDb();
+        var (owner, group) = await SeedCricketGroupAsync(db, maxCapacity: 11, acceptedCount: 2);
+        var bowler = await AddStudentAsync(db, "bowler", "Fast Bowler");
+        var service = new GroupMembershipService(db);
+
+        var request = await service.RequestToJoinAsync(group.Id, bowler.Id, "Bowler");
+        Assert.True(request.Succeeded);
+        Assert.Equal("Bowler", (await db.GroupMemberships.AsNoTracking().SingleAsync(m => m.Id == request.MembershipId)).Role);
+
+        var accept = await service.RespondToRequestAsync(request.MembershipId, owner.Id, accept: true, assignedRole: "All-rounder");
+        Assert.True(accept.Succeeded);
+        var updated = await db.GroupMemberships.AsNoTracking().SingleAsync(m => m.Id == request.MembershipId);
+        Assert.Equal(MembershipStatus.Accepted, updated.Status);
+        Assert.Equal("All-rounder", updated.Role);
+    }
+
+    [Fact]
+    public void SportsGroup_RoleRequirements_ParseFormatAndComputeRemainingSlots()
+    {
+        var group = new SportsGroup
+        {
+            Name = "Campus XI",
+            Description = "Cricket team with custom role slots.",
+            CreatedByStudentId = "owner",
+            MaxCapacity = 11,
+            SportType = "Cricket",
+            Schedule = "Saturday Evening",
+            Location = "Main Ground",
+            NeededRoles = SportsGroup.FormatRoleRequirements(new[]
+            {
+                new RoleRequirement("Batsman", 2),
+                new RoleRequirement("Bowler", 2),
+                new RoleRequirement("All-rounder", 1)
+            })
+        };
+
+        Assert.Equal("Batsman:2, Bowler:2, All-rounder:1", group.NeededRoles);
+        Assert.Equal(3, group.RoleRequirements.Count);
+        Assert.All(group.RoleRequirements, r => Assert.True(r.HasExplicitCount));
+
+        // 1 Batsman and 1 Bowler already filled => 1 Batsman, 1 Bowler, 1 All-rounder + 1 flexible open spot.
+        var slots = group.GetRemainingOpenSlotLabels(new[] { "Captain", "Batsman", "Bowler" }, openSlots: 4);
+        Assert.Equal(new[]
+        {
+            "Needs a batsman",
+            "Needs a bowler",
+            "Needs an all-rounder",
+            "Open / flexible spot"
+        }, slots);
+
+        // Legacy comma-separated format without counts continues to parse cleanly.
+        var legacy = SportsGroup.ParseRoleRequirements("Bowler, Wicket-keeper");
+        Assert.Equal(2, legacy.Count);
+        Assert.All(legacy, r => Assert.False(r.HasExplicitCount));
+        Assert.Equal("Bowler", legacy[0].RoleName);
+        Assert.Equal("Wicket-keeper", legacy[1].RoleName);
+    }
 }

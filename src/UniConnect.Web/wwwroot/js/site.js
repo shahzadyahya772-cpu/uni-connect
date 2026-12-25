@@ -519,6 +519,178 @@
         });
     }
 
+    /* ----------------------------------------------------------------------
+       Custom role requirements builder (Create Group + Group Details modal)
+       ---------------------------------------------------------------------- */
+    function initRoleBuilders() {
+        var builders = document.querySelectorAll('[data-role-builder]');
+        Array.prototype.forEach.call(builders, function (builder) {
+            var rowsContainer = builder.querySelector('[data-role-rows]');
+            var addButton = builder.querySelector('[data-role-add]');
+            var totalBadge = builder.querySelector('[data-role-total]');
+            var warning = builder.querySelector('[data-role-warning]');
+            var capacitySelector = builder.getAttribute('data-capacity-input-selector');
+            var capacityInput = capacitySelector ? document.querySelector(capacitySelector) : null;
+            var fixedMax = parseInt(builder.getAttribute('data-max-capacity') || '0', 10);
+            var form = builder.closest('form');
+            var submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+            var fieldNames = builder.closest('#editRolesModal')
+                ? { name: 'roleNames', count: 'roleCounts', list: 'edit-sports-role-suggestions' }
+                : { name: 'RoleNames', count: 'RoleCounts', list: 'sports-role-suggestions' };
+
+            if (!rowsContainer) {
+                return;
+            }
+
+            function maxCapacity() {
+                if (capacityInput) {
+                    var parsed = parseInt(capacityInput.value, 10);
+                    return isNaN(parsed) ? 11 : parsed;
+                }
+                return fixedMax || 30;
+            }
+
+            function updateSummary() {
+                var total = 0;
+                var countInputs = rowsContainer.querySelectorAll('[data-role-count]');
+                Array.prototype.forEach.call(countInputs, function (inp) {
+                    var val = parseInt(inp.value, 10);
+                    if (!isNaN(val) && val > 0) {
+                        total += val;
+                    }
+                });
+
+                var max = maxCapacity();
+                var over = total > max;
+
+                if (totalBadge) {
+                    totalBadge.textContent = total + ' / ' + max + ' assigned';
+                    totalBadge.classList.toggle('text-bg-danger', over);
+                    totalBadge.classList.toggle('uc-badge-soft-primary', !over);
+                }
+
+                if (warning) {
+                    if (over) {
+                        warning.textContent = 'Total (' + total + ') exceeds max capacity (' + max + '). Reduce a count or increase capacity.';
+                        warning.classList.remove('d-none');
+                    } else {
+                        warning.textContent = '';
+                        warning.classList.add('d-none');
+                    }
+                }
+
+                if (submitBtn && builder.closest('#editRolesModal')) {
+                    submitBtn.disabled = over;
+                }
+            }
+
+            function addRow(roleName, roleCount) {
+                var row = document.createElement('div');
+                row.className = 'uc-role-row';
+                row.setAttribute('data-role-row', '');
+
+                var nameInput = document.createElement('input');
+                nameInput.type = 'text';
+                nameInput.className = 'form-control form-control-sm';
+                nameInput.name = fieldNames.name;
+                nameInput.maxLength = 40;
+                nameInput.setAttribute('list', fieldNames.list);
+                nameInput.placeholder = 'Role name (e.g. Bowler)';
+                nameInput.value = roleName || '';
+
+                var group = document.createElement('div');
+                group.className = 'input-group input-group-sm uc-role-count-group';
+
+                var label = document.createElement('span');
+                label.className = 'input-group-text';
+                label.textContent = 'Qty';
+
+                var countInput = document.createElement('input');
+                countInput.type = 'number';
+                countInput.className = 'form-control text-center';
+                countInput.name = fieldNames.count;
+                countInput.min = '1';
+                countInput.max = '30';
+                countInput.step = '1';
+                countInput.value = String(roleCount || 1);
+                countInput.setAttribute('aria-label', 'Required player count');
+                countInput.setAttribute('data-role-count', '');
+
+                group.appendChild(label);
+                group.appendChild(countInput);
+
+                var removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'btn btn-sm btn-outline-secondary uc-role-remove';
+                removeBtn.setAttribute('data-role-remove', '');
+                removeBtn.setAttribute('aria-label', 'Remove role');
+                removeBtn.textContent = '×';
+
+                row.appendChild(nameInput);
+                row.appendChild(group);
+                row.appendChild(removeBtn);
+                rowsContainer.appendChild(row);
+                updateSummary();
+                return nameInput;
+            }
+
+            if (addButton) {
+                addButton.addEventListener('click', function () {
+                    var input = addRow('', 1);
+                    input.focus();
+                });
+            }
+
+            Array.prototype.forEach.call(builder.querySelectorAll('[data-role-quick]'), function (btn) {
+                btn.addEventListener('click', function () {
+                    var preset = btn.getAttribute('data-role-quick') || '';
+                    if (!preset) {
+                        return;
+                    }
+                    var existingInputs = rowsContainer.querySelectorAll('input[type="text"]');
+                    var found = null;
+                    Array.prototype.forEach.call(existingInputs, function (inp) {
+                        if (inp.value.trim().toLowerCase() === preset.toLowerCase()) {
+                            found = inp;
+                        }
+                    });
+                    if (found) {
+                        var row = found.closest('[data-role-row]');
+                        var qty = row ? row.querySelector('[data-role-count]') : null;
+                        if (qty) {
+                            qty.value = String(Math.min(30, (parseInt(qty.value, 10) || 0) + 1));
+                            updateSummary();
+                        }
+                    } else {
+                        addRow(preset, 1);
+                    }
+                });
+            });
+
+            rowsContainer.addEventListener('click', function (event) {
+                var btn = event.target.closest('[data-role-remove]');
+                if (!btn) {
+                    return;
+                }
+                var row = btn.closest('[data-role-row]');
+                if (row) {
+                    row.remove();
+                    updateSummary();
+                }
+            });
+
+            rowsContainer.addEventListener('input', updateSummary);
+            rowsContainer.addEventListener('change', updateSummary);
+
+            if (capacityInput) {
+                capacityInput.addEventListener('input', updateSummary);
+                capacityInput.addEventListener('change', updateSummary);
+            }
+
+            updateSummary();
+        });
+    }
+
     ready(function () {
         initChipEditors();
         initBioCounter();
@@ -526,6 +698,7 @@
         initAvailability();
         initBrowse();
         initCreateGroup();
+        initRoleBuilders();
         initCopyButtons();
     });
 })();

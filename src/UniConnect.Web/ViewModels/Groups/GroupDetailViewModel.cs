@@ -41,7 +41,21 @@ public class GroupDetailViewModel
     public string CapacityRuleNote { get; set; } = string.Empty;
     public string InviteRoleDefault { get; set; } = "Member";
     public List<string> InviteRoleSuggestions { get; set; } = new();
+    public List<RoleRequirementProgressViewModel> RoleBreakdown { get; set; } = new();
+    public bool HasExplicitRoleCounts { get; set; }
+    public int TotalRequiredRolesCount { get; set; }
     public bool IsFullNotice => IsFull;
+}
+
+public class RoleRequirementProgressViewModel
+{
+    public string RoleName { get; set; } = string.Empty;
+    public int RequiredCount { get; set; }
+    public int FilledCount { get; set; }
+    public bool HasExplicitCount { get; set; }
+    public int RemainingCount => Math.Max(0, RequiredCount - FilledCount);
+    public bool IsSatisfied => HasExplicitCount && FilledCount >= RequiredCount;
+    public int Percent => RequiredCount <= 0 ? 0 : (int)Math.Round(Math.Clamp(FilledCount / (double)RequiredCount, 0, 1) * 100);
 }
 
 public class RosterMemberViewModel
@@ -72,6 +86,7 @@ public class PendingRequestViewModel
     public int AvatarTone { get; set; }
     public string RegistrationNo { get; set; } = string.Empty;
     public int Semester { get; set; }
+    public string RequestedRole { get; set; } = "Member";
     public DateTime RequestedAtUtc { get; set; }
     public string RequestedAgo { get; set; } = string.Empty;
 }

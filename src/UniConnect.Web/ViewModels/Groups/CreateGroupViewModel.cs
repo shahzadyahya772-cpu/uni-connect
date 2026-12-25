@@ -36,6 +36,12 @@ public class CreateGroupViewModel
     [Display(Name = "Roles still needed (comma separated)")]
     public string? NeededRoles { get; set; }
 
+    /// <summary>Structured role rows submitted by the custom role-requirements builder.</summary>
+    public List<string> RoleNames { get; set; } = new();
+
+    /// <summary>Counts matching <see cref="RoleNames"/> by position.</summary>
+    public List<int?> RoleCounts { get; set; } = new();
+
     // StudyGroup fields
     [Display(Name = "Subject")]
     public int? SubjectId { get; set; }

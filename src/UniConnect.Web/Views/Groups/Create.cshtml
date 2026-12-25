@@ -96,11 +96,68 @@
                             <div class="form-text">Include the day and time of day (Morning, Afternoon or Evening) so schedule matching works.</div>
                             <span asp-validation-for="Schedule" class="text-danger small"></span>
                         </div>
-                        <div class="col-md-6">
-                            <label asp-for="NeededRoles" class="form-label fw-semibold"></label>
-                            <input asp-for="NeededRoles" class="form-control" placeholder="e.g. Bowler, All-rounder, Wicket-keeper" />
-                            <div class="form-text">Optional. Comma-separated roles shown as open slots on the group page.</div>
-                            <span asp-validation-for="NeededRoles" class="text-danger small"></span>
+                        <div class="col-12">
+                            <div class="uc-role-builder" data-role-builder data-capacity-input-selector="[data-capacity-input]">
+                                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                    <div>
+                                        <label class="form-label fw-semibold mb-0">Custom role requirements <span class="fw-normal text-muted">(optional)</span></label>
+                                        <div class="form-text mt-0">Set exactly how many players you need per role — e.g. 5 Batsmen, 4 Bowlers, 1 Wicket-keeper.</div>
+                                    </div>
+                                    <span class="badge uc-badge-soft-primary" data-role-total>0 / @Model.MaxCapacity assigned</span>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2 mb-2">
+                                    <span class="small text-muted align-self-center me-1">Quick add:</span>
+                                    @foreach (var rolePreset in new[] { "Batsman", "Bowler", "All-rounder", "Wicket-keeper", "Goalkeeper", "Striker" })
+                                    {
+                                        <button type="button" class="btn btn-sm uc-quick-role-btn" data-role-quick="@rolePreset">+ @rolePreset</button>
+                                    }
+                                </div>
+
+                                <div class="d-flex flex-column gap-2 mb-2" data-role-rows>
+                                    @{
+                                        var rowCount = Math.Max(Model.RoleNames.Count, Model.RoleCounts.Count);
+                                        for (var i = 0; i < rowCount; i++)
+                                        {
+                                            var rName = i < Model.RoleNames.Count ? Model.RoleNames[i] : string.Empty;
+                                            var rCount = i < Model.RoleCounts.Count && Model.RoleCounts[i].HasValue ? Model.RoleCounts[i]!.Value : 1;
+                                            if (string.IsNullOrWhiteSpace(rName) && rowCount > 0)
+                                            {
+                                                continue;
+                                            }
+                                            <div class="uc-role-row" data-role-row>
+                                                <input type="text" class="form-control form-control-sm" name="RoleNames" value="@rName"
+                                                       maxlength="40" list="sports-role-suggestions" placeholder="Role name (e.g. Bowler)" />
+                                                <div class="input-group input-group-sm uc-role-count-group">
+                                                    <span class="input-group-text">Qty</span>
+                                                    <input type="number" class="form-control text-center" name="RoleCounts" value="@rCount"
+                                                           min="1" max="30" step="1" aria-label="Required player count" data-role-count />
+                                                </div>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary uc-role-remove" data-role-remove aria-label="Remove role">×</button>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+
+                                <datalist id="sports-role-suggestions">
+                                    @foreach (var suggestion in UiConstants.SportsRoles)
+                                    {
+                                        <option value="@suggestion"></option>
+                                    }
+                                    <option value="Goalkeeper"></option>
+                                    <option value="Defender"></option>
+                                    <option value="Midfielder"></option>
+                                    <option value="Striker"></option>
+                                    <option value="Winger"></option>
+                                    <option value="Doubles partner"></option>
+                                </datalist>
+
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <button type="button" class="btn btn-sm uc-btn-soft" data-role-add>+ Add custom role</button>
+                                    <span class="small text-danger d-none" data-role-warning></span>
+                                </div>
+                                <span asp-validation-for="NeededRoles" class="text-danger small d-block mt-1"></span>
+                            </div>
                         </div>
                     </div>
                 </div>

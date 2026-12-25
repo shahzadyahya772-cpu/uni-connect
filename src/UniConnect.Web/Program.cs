@@ -27,7 +27,7 @@ builder.Services.AddIdentity<Student, IdentityRole>(options =>
         options.Password.RequireUppercase = true;
         options.Password.RequireNonAlphanumeric = true;
         options.User.RequireUniqueEmail = true;
-        options.SignIn.RequireConfirmedAccount = false;
+        options.SignIn.RequireConfirmedEmail = true;
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
     })
@@ -62,6 +62,7 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<BrowseService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
 
 var app = builder.Build();
 

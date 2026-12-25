@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using UniConnect.Core.Entities;
 using UniConnect.Infrastructure.Data;
+using UniConnect.Infrastructure.Services;
 using UniConnect.Web.ViewModels.Account;
 
 namespace UniConnect.Web.Controllers;
@@ -13,11 +14,13 @@ public class AccountController : Controller
 {
     private readonly UserManager<Student> _userManager;
     private readonly SignInManager<Student> _signInManager;
+    private readonly IEmailService _emailService;
 
-    public AccountController(UserManager<Student> userManager, SignInManager<Student> signInManager)
+    public AccountController(UserManager<Student> userManager, SignInManager<Student> signInManager, IEmailService emailService)
     {
         _userManager = userManager;
         _signInManager = signInManager;
+        _emailService = emailService;
     }
 
     [HttpGet]
@@ -119,7 +122,7 @@ public class AccountController : Controller
         {
             UserName = email,
             Email = email,
-            EmailConfirmed = true,
+            EmailConfirmed = false,
             FullName = model.FullName.Trim(),
             RegistrationNo = registrationNo,
             Semester = model.Semester
@@ -141,10 +144,30 @@ public class AccountController : Controller
         }
 
         await _userManager.AddToRoleAsync(student, DbSeeder.StudentRole);
-        await _signInManager.SignInAsync(student, isPersistent: false);
+        // Generate email confirmation token
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(student);
+        // Generate confirmation link
+        var confirmationLink = Url.Action(
+            "ConfirmEmail",
+            "Account",
+            new { userId = student.Id, token = token },
+            Request.Scheme);
+        // Create email message
+        var emailMessage = $"""
+    <h2>Welcome to UniConnect!</h2>
+    <p>Please confirm your email address by clicking the link below:</p>
+    <a href="{confirmationLink}">Confirm Email</a>
+    """;
+        // Send email using Brevo
+        await _emailService.SendEmailAsync(
+            student.Email!,
+            "Confirm your UniConnect account",
+            emailMessage);
 
-        TempData["Success"] = "Welcome to UniConnect! Add your interests, skills and availability so we can start matching you.";
-        return RedirectToAction("Edit", "Profile");
+        TempData["Success"] = "Please check your email and click confirmation link to successfully register your account .";
+
+        return RedirectToAction("Login");
+
     }
 
     [HttpPost]
@@ -154,6 +177,27 @@ public class AccountController : Controller
         await _signInManager.SignOutAsync();
         TempData["Info"] = "You have been signed out safely.";
         return RedirectToAction("Index", "Home");
+    }
+    [HttpGet]
+    public async Task<IActionResult> ConfirmEmail(string userId, string token)
+    {
+        var student = await _userManager.FindByIdAsync(userId);
+
+        if (student == null)
+        {
+            return NotFound();
+        }
+
+        var result = await _userManager.ConfirmEmailAsync(student, token);
+
+        if (result.Succeeded)
+        {
+            TempData["Success"] = "Your email has been confirmed successfully!";
+            return RedirectToAction("Login");
+        }
+
+        TempData["Error"] = "Email confirmation failed.";
+        return RedirectToAction("Login");
     }
 
     [HttpGet]

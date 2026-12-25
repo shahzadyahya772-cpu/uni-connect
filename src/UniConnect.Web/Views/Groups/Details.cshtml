@@ -98,6 +98,15 @@
                         }
                     </a>
                     <a class="btn btn-outline-secondary px-3" href="#invite-student">Invite a student</a>
+                    @if (Model.IsSportsGroup)
+                    {
+                        <button type="button" class="btn btn-outline-secondary px-3" data-bs-toggle="modal" data-bs-target="#editRolesModal">
+                            Edit role requirements
+                        </button>
+                    }
+                    <button type="button" class="btn btn-outline-danger btn-sm ms-sm-auto px-3" data-bs-toggle="modal" data-bs-target="#deleteGroupModal">
+                        Delete group
+                    </button>
                 }
                 else if (Model.ViewerIsMember)
                 {
@@ -111,8 +120,18 @@
                 }
                 else if (Model.CanRequestJoin)
                 {
-                    <form asp-controller="Groups" asp-action="RequestToJoin" method="post" class="d-inline">
+                    <form asp-controller="Groups" asp-action="RequestToJoin" method="post" class="d-flex flex-wrap align-items-center gap-2">
                         <input type="hidden" name="groupId" value="@Model.Id" />
+                        @if (Model.IsSportsGroup && Model.RoleBreakdown.Any())
+                        {
+                            <select name="role" class="form-select form-select-sm w-auto" aria-label="Preferred role">
+                                <option value="Member">Any role (Member)</option>
+                                @foreach (var req in Model.RoleBreakdown)
+                                {
+                                    <option value="@req.RoleName">@req.RoleName@(req.HasExplicitCount ? (req.IsSatisfied ? " (filled)" : $" ({req.RemainingCount} needed)") : "")</option>
+                                }
+                            </select>
+                        }
                         <button type="submit" class="btn uc-btn-primary btn-lg px-4">Request to join</button>
                     </form>
                     <span class="small text-muted">The owner will review your request.</span>
@@ -164,14 +183,34 @@
                                 <div class="uc-avatar tone-@request.AvatarTone flex-shrink-0">@request.Initials</div>
                                 <div class="min-w-0">
                                     <a class="fw-semibold text-decoration-none text-reset d-block text-truncate" asp-controller="Profile" asp-action="Index" asp-route-id="@request.StudentId">@request.FullName</a>
-                                    <div class="small text-muted text-truncate">Semester @request.Semester · @request.RegistrationNo · asked @request.RequestedAgo</div>
+                                    <div class="small text-muted text-truncate">
+                                        Semester @request.Semester · @request.RegistrationNo · asked @request.RequestedAgo
+                                        @if (!string.Equals(request.RequestedRole, "Member", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span> · preferred role: <strong class="text-body">@request.RequestedRole</strong></span>
+                                        }
+                                    </div>
                                 </div>
                             </div>
-                            <div class="d-flex flex-wrap gap-2 flex-shrink-0">
-                                <form asp-controller="Groups" asp-action="Respond" method="post" class="d-inline">
+                            <div class="d-flex flex-wrap gap-2 flex-shrink-0 align-items-center">
+                                <form asp-controller="Groups" asp-action="Respond" method="post" class="d-inline-flex align-items-center gap-1">
                                     <input type="hidden" name="membershipId" value="@request.MembershipId" />
                                     <input type="hidden" name="groupId" value="@Model.Id" />
                                     <input type="hidden" name="accept" value="true" />
+                                    @if (Model.IsSportsGroup && Model.InviteRoleSuggestions.Any())
+                                    {
+                                        <select name="role" class="form-select form-select-sm w-auto" aria-label="Assign role on accept" @(Model.IsFull ? "disabled" : null)>
+                                            <option value="@request.RequestedRole" selected>@request.RequestedRole</option>
+                                            @foreach (var suggestion in Model.InviteRoleSuggestions.Where(s => !string.Equals(s, request.RequestedRole, StringComparison.OrdinalIgnoreCase)))
+                                            {
+                                                <option value="@suggestion">@suggestion</option>
+                                            }
+                                            @if (!string.Equals(request.RequestedRole, "Member", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <option value="Member">Member</option>
+                                            }
+                                        </select>
+                                    }
                                     <button type="submit" class="btn uc-btn-primary btn-sm px-3" @(Model.IsFull ? "disabled" : null)>Accept</button>
                                 </form>
                                 <form asp-controller="Groups" asp-action="Respond" method="post" class="d-inline">
@@ -183,6 +222,70 @@
                             </div>
                         </div>
                     }
+                }
+            </section>
+        }
+
+        @if (Model.IsSportsGroup && (Model.RoleBreakdown.Any() || Model.ViewerIsOwner))
+        {
+            <section class="uc-card p-4 mb-4" id="role-requirements">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div>
+                        <h2 class="h5 fw-bold mb-0">Role requirements</h2>
+                        <p class="small text-muted mb-0">
+                            @if (Model.HasExplicitRoleCounts)
+                            {
+                                <span>@Model.TotalRequiredRolesCount of @Model.MaxCapacity squad spots assigned by role.</span>
+                            }
+                            else if (Model.RoleBreakdown.Any())
+                            {
+                                <span>Roles needed by this team (set exact counts to track filled spots).</span>
+                            }
+                            else
+                            {
+                                <span>No custom role counts set yet — decide how many bowlers, batsmen or other roles you need.</span>
+                            }
+                        </p>
+                    </div>
+                    @if (Model.ViewerIsOwner)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editRolesModal">
+                            @(Model.RoleBreakdown.Any() ? "Edit roles" : "+ Set role counts")
+                        </button>
+                    }
+                </div>
+
+                @if (Model.RoleBreakdown.Any())
+                {
+                    <div class="row g-3 mt-1">
+                        @foreach (var req in Model.RoleBreakdown)
+                        {
+                            <div class="col-sm-6">
+                                <div class="uc-role-req-card">
+                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                        <span class="fw-semibold">@req.RoleName</span>
+                                        @if (req.HasExplicitCount)
+                                        {
+                                            <span class="badge @(req.IsSatisfied ? "text-bg-success" : "uc-badge-soft-warning")">
+                                                @(req.IsSatisfied ? $"{req.FilledCount}/{req.RequiredCount} filled" : $"{req.FilledCount}/{req.RequiredCount} · {req.RemainingCount} needed")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge uc-badge-soft-primary">@req.FilledCount in squad</span>
+                                        }
+                                    </div>
+                                    @if (req.HasExplicitCount)
+                                    {
+                                        <div class="progress uc-progress" role="progressbar" aria-label="@req.RoleName requirement"
+                                             aria-valuenow="@req.FilledCount" aria-valuemin="0" aria-valuemax="@req.RequiredCount">
+                                            <div class="progress-bar @(req.IsSatisfied ? "bg-success" : "bg-primary")" style="width: @req.Percent%"></div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
                 }
             </section>
         }
@@ -337,7 +440,104 @@
     </aside>
 </div>
 
-@if (!Model.ViewerIsOwner)
+@if (Model.ViewerIsOwner)
+{
+    <div class="modal fade uc-modal" id="deleteGroupModal" tabindex="-1" aria-labelledby="deleteGroupModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form asp-controller="Groups" asp-action="Delete" method="post">
+                    <input type="hidden" name="groupId" value="@Model.Id" />
+                    <div class="modal-header">
+                        <h2 class="modal-title h5 fw-bold text-danger" id="deleteGroupModalLabel">Delete “@Model.Name”?</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted mb-2">
+                            This will permanently delete the group along with all <strong>@Model.AcceptedCount</strong> accepted
+                            @Model.CapacityUnit and <strong>@Model.PendingRequests.Count</strong> pending join
+                            @(Model.PendingRequests.Count == 1 ? "request" : "requests").
+                        </p>
+                        <div class="uc-alert uc-alert-warning small mb-0">
+                            <span class="uc-alert-icon" aria-hidden="true">!</span>
+                            <span>This action cannot be undone.</span>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger">Delete permanently</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.IsSportsGroup)
+    {
+        <div class="modal fade uc-modal" id="editRolesModal" tabindex="-1" aria-labelledby="editRolesModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg">
+                <div class="modal-content">
+                    <form asp-controller="Groups" asp-action="UpdateRoleRequirements" method="post">
+                        <input type="hidden" name="groupId" value="@Model.Id" />
+                        <div class="modal-header">
+                            <h2 class="modal-title h5 fw-bold" id="editRolesModalLabel">Edit role requirements</h2>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <p class="small text-muted mb-3">
+                                Decide how many players you want for each role in <strong>@Model.Name</strong>
+                                (max capacity: <strong>@Model.MaxCapacity</strong>).
+                            </p>
+                            <div class="uc-role-builder" data-role-builder data-max-capacity="@Model.MaxCapacity">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach (var rolePreset in new[] { "Batsman", "Bowler", "All-rounder", "Wicket-keeper", "Goalkeeper", "Striker" })
+                                        {
+                                            <button type="button" class="btn btn-sm uc-quick-role-btn" data-role-quick="@rolePreset">+ @rolePreset</button>
+                                        }
+                                    </div>
+                                    <span class="badge uc-badge-soft-primary" data-role-total>0 / @Model.MaxCapacity assigned</span>
+                                </div>
+
+                                <div class="d-flex flex-column gap-2 mb-2" data-role-rows>
+                                    @foreach (var req in Model.RoleBreakdown)
+                                    {
+                                        <div class="uc-role-row" data-role-row>
+                                            <input type="text" class="form-control form-control-sm" name="roleNames" value="@req.RoleName"
+                                                   maxlength="40" list="edit-sports-role-suggestions" placeholder="Role name (e.g. Bowler)" />
+                                            <div class="input-group input-group-sm uc-role-count-group">
+                                                <span class="input-group-text">Qty</span>
+                                                <input type="number" class="form-control text-center" name="roleCounts" value="@req.RequiredCount"
+                                                       min="1" max="30" step="1" aria-label="Required player count" data-role-count />
+                                            </div>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary uc-role-remove" data-role-remove aria-label="Remove role">×</button>
+                                        </div>
+                                    }
+                                </div>
+
+                                <datalist id="edit-sports-role-suggestions">
+                                    @foreach (var suggestion in Model.InviteRoleSuggestions)
+                                    {
+                                        <option value="@suggestion"></option>
+                                    }
+                                </datalist>
+
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <button type="button" class="btn btn-sm uc-btn-soft" data-role-add>+ Add custom role</button>
+                                    <span class="small text-danger d-none" data-role-warning></span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn uc-btn-primary">Save role requirements</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+}
+else
 {
     <div class="modal fade uc-modal" id="reportGroupModal" tabindex="-1" aria-labelledby="reportGroupModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">

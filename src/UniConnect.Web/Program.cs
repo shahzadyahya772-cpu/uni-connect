@@ -30,9 +30,16 @@ builder.Services.AddIdentity<Student, IdentityRole>(options =>
         options.SignIn.RequireConfirmedEmail = true;
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.ProviderName;
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
-    .AddDefaultTokenProviders();
+    .AddDefaultTokenProviders()
+    .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.ProviderName);
+
+// Reset links expire after 15 minutes unless "PasswordReset:LinkMinutes" says otherwise.
+builder.Services.Configure<PasswordResetTokenProviderOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromMinutes(
+        builder.Configuration.GetValue<double>("PasswordReset:LinkMinutes", PasswordResetTokenProviderOptions.DefaultMinutes)));
 
 builder.Services.ConfigureApplicationCookie(options =>
 {

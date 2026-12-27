@@ -5,9 +5,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using UniConnect.Core.Entities;
 using UniConnect.Infrastructure.Data;
 using UniConnect.Infrastructure.Services;
+using UniConnect.Web.Services;
 using UniConnect.Web.ViewModels.Account;
 
 namespace UniConnect.Web.Controllers;
@@ -18,17 +20,20 @@ public class AccountController : Controller
     private readonly UserManager<Student> _userManager;
     private readonly SignInManager<Student> _signInManager;
     private readonly IEmailService _emailService;
+    private readonly TimeSpan _resetLinkLifespan;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(
         UserManager<Student> userManager,
         SignInManager<Student> signInManager,
         IEmailService emailService,
+        IOptions<PasswordResetTokenProviderOptions> resetLinkOptions,
         ILogger<AccountController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _emailService = emailService;
+        _resetLinkLifespan = resetLinkOptions.Value.TokenLifespan;
         _logger = logger;
     }
 
@@ -281,8 +286,8 @@ public class AccountController : Controller
             return RedirectToAction("Login");
         }
 
-        TempData["Error"] = "Email confirmation failed.";
-        return RedirectToAction("Login");
+        TempData["Error"] = "This confirmation link has expired or is not valid. Please request a new one.";
+        return RedirectToAction(nameof(ResendConfirmation));
     }
 
     [HttpGet]
@@ -325,6 +330,7 @@ public class AccountController : Controller
                 <p>Hi {HtmlEncoder.Default.Encode(student.FirstName)},</p>
                 <p>We received a request to reset your password. Click the link below to choose a new password:</p>
                 <p><a href="{safeLink}">Reset Password</a></p>
+                <p>This link works once and expires in {_resetLinkLifespan.TotalMinutes:0} minutes.</p>
                 <p>If you did not request this, you can safely ignore this email.</p>
                 """;
 
@@ -345,12 +351,24 @@ public class AccountController : Controller
     }
 
     [HttpGet]
-    public IActionResult ResetPassword(string? email, string? token)
+    public async Task<IActionResult> ResetPassword(string? email, string? token)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(token))
         {
             TempData["Error"] = "The password reset link is invalid or incomplete. Please request a new one.";
             return RedirectToAction(nameof(ForgotPassword));
+        }
+
+        // Check the link before showing the form, so an old link never opens the password page.
+        var student = await _userManager.FindByEmailAsync(email.Trim());
+        var rawToken = DecodeResetToken(token);
+        if (student is null || rawToken is null || !await _userManager.VerifyUserTokenAsync(
+                student,
+                _userManager.Options.Tokens.PasswordResetTokenProvider,
+                UserManager<Student>.ResetPasswordTokenPurpose,
+                rawToken))
+        {
+            return ResetLinkNoLongerValid();
         }
 
         return View(new ResetPasswordViewModel
@@ -369,28 +387,24 @@ public class AccountController : Controller
         }
 
         var student = await _userManager.FindByEmailAsync(model.Email.Trim());
-        if (student is null)
+        var rawToken = DecodeResetToken(model.Token);
+        if (student is null || rawToken is null)
         {
-            TempData["Success"] = "Your password has been reset. You can now sign in with your new password.";
-            return RedirectToAction(nameof(Login));
+            // Same answer for an unknown e-mail and a bad link, so accounts cannot be guessed.
+            return ResetLinkNoLongerValid();
         }
 
-        string decodedToken;
-        try
-        {
-            decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(model.Token));
-        }
-        catch (FormatException)
-        {
-            ModelState.AddModelError(string.Empty, "This password reset link is invalid or corrupted. Please request a new one.");
-            return View(model);
-        }
-
-        var result = await _userManager.ResetPasswordAsync(student, decodedToken, model.Password);
+        var result = await _userManager.ResetPasswordAsync(student, rawToken, model.Password);
         if (result.Succeeded)
         {
             TempData["Success"] = "Your password has been reset successfully. You can now sign in!";
             return RedirectToAction(nameof(Login));
+        }
+
+        // The link can also expire while the form is open.
+        if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidToken)))
+        {
+            return ResetLinkNoLongerValid();
         }
 
         foreach (var error in result.Errors)
@@ -399,6 +413,24 @@ public class AccountController : Controller
         }
 
         return View(model);
+    }
+
+    private IActionResult ResetLinkNoLongerValid()
+    {
+        TempData["Error"] = "This password reset link has expired or was already used. Please request a new one.";
+        return RedirectToAction(nameof(ForgotPassword));
+    }
+
+    private static string? DecodeResetToken(string token)
+    {
+        try
+        {
+            return Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     [HttpGet]

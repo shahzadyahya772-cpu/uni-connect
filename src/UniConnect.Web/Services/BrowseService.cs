@@ -274,11 +274,18 @@ public class BrowseService
         string tab,
         CancellationToken cancellationToken)
     {
+        var isSkill = tab == BrowseTabs.SkillExchange;
         var search = Normalize(query.Q);
-        var selectedSubjectIds = query.Subject.Where(id => id > 0).ToHashSet();
-        var selectedSkillIds = query.Skill.Where(id => id > 0).ToHashSet();
+
+        // Tab links keep the whole query, so only apply the filters this tab actually shows.
+        var selectedSubjectIds = isSkill
+            ? new HashSet<int>()
+            : query.Subject.Where(id => id > 0).ToHashSet();
+        var selectedSkillIds = isSkill
+            ? query.Skill.Where(id => id > 0).ToHashSet()
+            : new HashSet<int>();
         var selectedLevels = new HashSet<string>(
-            query.Level.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()),
+            isSkill ? Enumerable.Empty<string>() : query.Level.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()),
             StringComparer.OrdinalIgnoreCase);
         var days = ParseDays(query.Day);
         var slots = ParseSlots(query.Slot);
@@ -309,7 +316,14 @@ public class BrowseService
             .ToListAsync(cancellationToken);
 
         var candidatesById = candidates.ToDictionary(c => c.Id, StringComparer.Ordinal);
-        var ranked = _matchingService.RankStudents(current, candidates, requests);
+        IEnumerable<MatchSuggestion> ranked = _matchingService.RankStudents(current, candidates, requests);
+        if (isSkill)
+        {
+            // Two-way swaps first, then one-way swaps, then everyone else who lists skills.
+            ranked = ranked
+                .OrderByDescending(s => s.IsReciprocalSkillMatch)
+                .ThenByDescending(s => s.HasSkillExchange);
+        }
 
         var filtered = new List<(MatchSuggestion Suggestion, Student Candidate)>();
         foreach (var suggestion in ranked)
@@ -319,7 +333,8 @@ public class BrowseService
                 continue;
             }
 
-            if (tab == BrowseTabs.SkillExchange && !suggestion.HasSkillExchange)
+            // A student without skills has nothing to swap, but can still be found by name.
+            if (isSkill && search.Length == 0 && candidate.StudentSkills.Count == 0)
             {
                 continue;
             }
@@ -356,7 +371,6 @@ public class BrowseService
             .Select(pair => MapPeerCard(pair.Suggestion, pair.Candidate, tab))
             .ToList();
 
-        var isSkill = tab == BrowseTabs.SkillExchange;
         return new BrowseResultsViewModel
         {
             Tab = tab,
@@ -370,14 +384,14 @@ public class BrowseService
             Peers = cards,
             EmptyTitle = isSkill ? "No skill swaps match those filters" : "No study partners match those filters",
             EmptyMessage = isSkill
-                ? "Try clearing a skill filter, or add more skills you can teach and want to learn on your profile."
-                : "Try removing a subject, level or availability filter, or broaden your search."
+                ? "Try clearing a skill filter or searching for another skill or name. Students you are already connected with are not listed here."
+                : "Try removing a subject, level or availability filter, or broaden your search. Students you are already connected with are not listed here."
         };
     }
 
     private static string RankingSummary(string tab) => tab switch
     {
-        BrowseTabs.SkillExchange => "reciprocal skill matches, then one-way skill swaps and availability",
+        BrowseTabs.SkillExchange => "two-way skill swaps, then one-way swaps, then other students with skills",
         _ => "shared subjects, skill exchange and availability"
     };
 

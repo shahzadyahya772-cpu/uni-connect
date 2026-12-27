@@ -22,6 +22,26 @@
        ---------------------------------------------------------------------- */
     function initChipEditors() {
         var editors = document.querySelectorAll('[data-chip-editor]');
+
+        // An option is unavailable when its tag is already chosen in this editor, or in
+        // another editor of the same exclusive group (a skill is offered or wanted, not both).
+        function syncOptions() {
+            Array.prototype.forEach.call(editors, function (editor) {
+                var group = editor.getAttribute('data-chip-exclusive');
+                var taken = {};
+                Array.prototype.forEach.call(editors, function (other) {
+                    if (other === editor || (group && other.getAttribute('data-chip-exclusive') === group)) {
+                        Array.prototype.forEach.call(other.querySelectorAll('[data-chip-id]'), function (chip) {
+                            taken[chip.getAttribute('data-chip-id')] = true;
+                        });
+                    }
+                });
+                Array.prototype.forEach.call(editor.querySelectorAll('[data-chip-select] option'), function (option) {
+                    option.disabled = option.value !== '' && taken[option.value] === true;
+                });
+            });
+        }
+
         Array.prototype.forEach.call(editors, function (editor) {
             var field = editor.getAttribute('data-field');
             var select = editor.querySelector('[data-chip-select]');
@@ -53,6 +73,7 @@
                 if (count) {
                     count.textContent = String(items.length);
                 }
+                syncOptions();
             }
 
             function addSelected() {
@@ -95,9 +116,6 @@
                 hidden.setAttribute('data-chip-input', '');
                 inputs.appendChild(hidden);
 
-                if (option) {
-                    option.disabled = true;
-                }
                 select.value = '';
                 refresh();
                 select.focus();
@@ -110,12 +128,6 @@
                 Array.prototype.forEach.call(inputs.querySelectorAll('[data-chip-input]'), function (input) {
                     if (input.value === id) {
                         input.remove();
-                    }
-                });
-
-                Array.prototype.forEach.call(select.options, function (option) {
-                    if (option.value === id) {
-                        option.disabled = false;
                     }
                 });
 

@@ -68,7 +68,7 @@ public class ProfileController : Controller
 
         if (!ModelState.IsValid)
         {
-            await _profileService.PopulateOptionsAsync(model, cancellationToken);
+            await _profileService.PrepareForRedisplayAsync(currentId, model, cancellationToken);
             return View(model);
         }
 
@@ -76,7 +76,7 @@ public class ProfileController : Controller
         if (!result.Succeeded)
         {
             ModelState.AddModelError(string.Empty, result.Message);
-            await _profileService.PopulateOptionsAsync(model, cancellationToken);
+            await _profileService.PrepareForRedisplayAsync(currentId, model, cancellationToken);
             return View(model);
         }
 

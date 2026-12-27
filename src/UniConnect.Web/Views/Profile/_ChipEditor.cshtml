@@ -5,7 +5,7 @@
     var selectId = $"chip-select-{Model.FieldName}";
 }
 
-<div class="uc-chip-editor" data-chip-editor data-field="@Model.FieldName">
+<div class="uc-chip-editor" data-chip-editor data-field="@Model.FieldName" data-chip-exclusive="@Model.ExclusiveGroup">
     <div class="d-flex align-items-start gap-3 mb-3">
         <span class="uc-chip-editor-icon" aria-hidden="true">@Model.Icon</span>
         <div class="flex-grow-1 min-w-0">

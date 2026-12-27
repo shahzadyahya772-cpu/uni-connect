@@ -7,6 +7,9 @@ public class ChipEditorViewModel
     public string Title { get; set; } = string.Empty;
     public string Subtitle { get; set; } = string.Empty;
     public string Icon { get; set; } = "＋";
+    /// <summary>Editors with the same group name never share a tag (e.g. a skill is offered or wanted, not both).</summary>
+    public string? ExclusiveGroup { get; set; }
+
     public List<CatalogOption> Options { get; set; } = new();
     public List<int> SelectedIds { get; set; } = new();
 

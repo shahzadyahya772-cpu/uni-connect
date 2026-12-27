@@ -206,6 +206,26 @@ public class ProfileService
     }
 
     /// <summary>
+    /// Refills what the form does not post (registration number, email and the option lists)
+    /// so the page can be shown again with the student's input after a validation error.
+    /// </summary>
+    public async Task PrepareForRedisplayAsync(
+        string studentId,
+        ProfileEditViewModel model,
+        CancellationToken cancellationToken = default)
+    {
+        var account = await _db.Users
+            .AsNoTracking()
+            .Where(s => s.Id == studentId)
+            .Select(s => new { s.RegistrationNo, s.Email })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        model.RegistrationNo = account?.RegistrationNo ?? string.Empty;
+        model.Email = account?.Email;
+        await PopulateOptionsAsync(model, cancellationToken);
+    }
+
+    /// <summary>
     /// Validates every selected catalogue ID and availability cell, then synchronises
     /// the student's tags and availability grid with the submitted form.
     /// </summary>
@@ -214,8 +234,8 @@ public class ProfileService
         ProfileEditViewModel model,
         CancellationToken cancellationToken = default)
     {
+        // Loaded with change tracking: SaveChanges only writes changes on tracked entities.
         var student = await _db.Users
-            .AsNoTracking()
             .AsSplitQuery()
             .Include(s => s.Interests)
             .Include(s => s.StudentSkills)
@@ -259,6 +279,17 @@ public class ProfileService
             validSkills.Count(s => wantedSkillIds.Contains(s.Id)) != wantedSkillIds.Count)
         {
             return ProfileUpdateResult.Fail("One or more selected skills are no longer available. Refresh the page and try again.");
+        }
+
+        var inBothLists = validSkills
+            .Where(s => offeredSkillIds.Contains(s.Id) && wantedSkillIds.Contains(s.Id))
+            .Select(s => s.Name)
+            .OrderBy(n => n)
+            .ToList();
+        if (inBothLists.Count > 0)
+        {
+            return ProfileUpdateResult.Fail(
+                $"A skill can be offered or wanted, not both. Remove it from one list: {string.Join(", ", inBothLists)}.");
         }
 
         var validSubjects = await _db.StudySubjects.Where(s => subjectIds.Contains(s.Id)).ToListAsync(cancellationToken);

@@ -15,7 +15,7 @@
 <div class="uc-page-head mb-4">
     <span class="uc-eyebrow">Edit profile</span>
     <h1 class="display-6 fw-bold mb-1">Tune your profile</h1>
-    <p class="text-muted mb-0">Update your details, tags and availability. Changes are saved together and refresh your matches immediately.</p>
+    <p class="text-muted mb-0">Update your details, interests, skills and availability. Changes are saved together and refresh your matches immediately.</p>
 </div>
 
 <form asp-controller="Profile" asp-action="Edit" method="post" id="profile-edit-form">
@@ -81,12 +81,12 @@
                 </div>
             </section>
 
-            <section class="uc-card p-4 p-lg-5 mb-4">
+            <section class="uc-card uc-anchor-section p-4 p-lg-5 mb-4" id="interests-skills">
                 <div class="d-flex align-items-start gap-3 mb-4">
                     <span class="uc-section-icon uc-section-icon-lg" aria-hidden="true">🏷️</span>
                     <div>
                         <h2 class="h5 fw-bold mb-1">Interests, skills &amp; subjects</h2>
-                        <p class="small text-muted mb-0">Pick tags from each list. Selected tags become removable chips — remove one to stop matching on it.</p>
+                        <p class="small text-muted mb-0">Choose from each list to add. Press × to remove.</p>
                     </div>
                 </div>
 
@@ -105,9 +105,10 @@
                     {
                         FieldName = nameof(Model.SelectedOfferedSkillIds),
                         Title = "Skills offered",
-                        Subtitle = "Things you can teach or help a classmate with. Up to 10.",
+                        Subtitle = "Things you can teach or help a classmate with. Up to 10. A skill can be in one list only.",
                         Icon = "🎓",
                         Options = Model.SkillOptions,
+                        ExclusiveGroup = "skills",
                         SelectedIds = Model.SelectedOfferedSkillIds
                     })" />
 
@@ -118,6 +119,7 @@
                         Subtitle = "Things you'd like to learn from a peer. Up to 10 — reciprocal pairs score highest.",
                         Icon = "🌱",
                         Options = Model.SkillOptions,
+                        ExclusiveGroup = "skills",
                         SelectedIds = Model.SelectedWantedSkillIds
                     })" />
 

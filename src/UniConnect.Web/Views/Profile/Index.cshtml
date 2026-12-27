@@ -129,11 +129,11 @@
             <div class="d-flex justify-content-between align-items-start gap-2 mb-4">
                 <div>
                     <h2 class="h5 fw-bold mb-1">Interests, skills &amp; subjects</h2>
-                    <p class="small text-muted mb-0">The tags that power @(Model.IsOwnProfile ? "your" : $"{Model.FirstName}'s") matches.</p>
+                    <p class="small text-muted mb-0">These decide @(Model.IsOwnProfile ? "your" : $"{Model.FirstName}'s") matches.</p>
                 </div>
                 @if (Model.IsOwnProfile)
                 {
-                    <a class="btn btn-sm btn-outline-secondary text-nowrap" asp-controller="Profile" asp-action="Edit">Manage tags</a>
+                    <a class="btn btn-sm btn-outline-secondary text-nowrap" asp-controller="Profile" asp-action="Edit" asp-fragment="interests-skills">Edit interests &amp; skills</a>
                 }
             </div>
 
@@ -142,9 +142,9 @@
                 <div class="uc-mini-empty">
                     <span aria-hidden="true">🏷️</span>
                     <div>
-                        <div class="fw-semibold small">No tags added yet</div>
+                        <div class="fw-semibold small">No interests, skills or subjects yet</div>
                         <div class="small text-muted">
-                            @(Model.IsOwnProfile ? "Add interests, skills and subjects so matching can find your people." : $"{Model.FirstName} hasn't added any tags yet.")
+                            @(Model.IsOwnProfile ? "Add interests, skills and subjects so matching can find your people." : $"{Model.FirstName} hasn't added any yet.")
                         </div>
                     </div>
                 </div>

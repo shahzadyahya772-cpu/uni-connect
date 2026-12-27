@@ -751,6 +751,11 @@ a:hover {
     font-size: 1.3rem;
 }
 
+/* Keeps a section linked by #id clear of the sticky header. */
+.uc-anchor-section {
+    scroll-margin-top: 6rem;
+}
+
 .uc-sidebar-sticky {
     position: sticky;
     top: 88px;

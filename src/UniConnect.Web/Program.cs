@@ -13,7 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Database (PostgreSQL via Npgsql) and ASP.NET Core Identity
 // ---------------------------------------------------------------------------
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Host=localhost;Port=5432;Database=uniconnect;Username=postgres;Password=postgres";
+    ?? "Host=localhost;Port=****;Database=uniconnect;Username=postgres;Password=postgres";
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString, npgsql =>

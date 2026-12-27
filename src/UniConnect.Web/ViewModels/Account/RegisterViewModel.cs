@@ -11,7 +11,7 @@ public class RegisterViewModel
 
     [Required(ErrorMessage = "Registration number is required.")]
     [StringLength(30, ErrorMessage = "Registration number cannot exceed 30 characters.")]
-    [RegularExpression(@"^[A-Za-z0-9][A-Za-z0-9\-/]*$", ErrorMessage = "Use letters, digits, hyphens or slashes only (e.g. 2023-CS-001).")]
+    [RegularExpression(@"^[A-Za-z0-9][A-Za-z0-9\-/()]*$", ErrorMessage = "Use letters, digits, hyphens, slashes or brackets only (e.g. 2026(S)-SE-01).")]
     [Display(Name = "Registration number")]
     public string RegistrationNo { get; set; } = string.Empty;
 

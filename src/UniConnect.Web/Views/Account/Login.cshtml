@@ -33,6 +33,10 @@
 
             <form asp-action="Login" asp-route-returnUrl="@returnUrl" method="post">
                 <div asp-validation-summary="ModelOnly" class="uc-validation-summary text-danger small mb-3"></div>
+                @if (ViewData["ShowResendConfirmation"] is true)
+                {
+                    <p class="small mb-3"><a asp-action="ResendConfirmation" class="fw-semibold">Send a new confirmation link</a></p>
+                }
 
                 <div class="mb-3">
                     <label asp-for="Email" class="form-label fw-semibold"></label>

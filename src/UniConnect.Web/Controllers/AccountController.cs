@@ -69,6 +69,11 @@ public class AccountController : Controller
             {
                 ModelState.AddModelError(string.Empty, "This account is temporarily locked after too many failed attempts. Please try again in a few minutes.");
             }
+            else if (result.IsNotAllowed && await IsCorrectPasswordAsync(student, model.Password))
+            {
+                ModelState.AddModelError(string.Empty, "Please confirm your email before signing in. Open the link we emailed you, or request a new one below.");
+                ViewData["ShowResendConfirmation"] = true;
+            }
             else
             {
                 ModelState.AddModelError(string.Empty, "Invalid email or password.");
@@ -91,6 +96,27 @@ public class AccountController : Controller
         }
 
         return RedirectToAction("Index", "Dashboard");
+    }
+
+    /// <summary>
+    /// Identity refuses an unconfirmed account before it looks at the password. The password
+    /// is checked here so that only its owner is told to confirm the email, and wrong
+    /// attempts still count towards the lockout.
+    /// </summary>
+    private async Task<bool> IsCorrectPasswordAsync(Student student, string password)
+    {
+        if (await _userManager.IsLockedOutAsync(student))
+        {
+            return false;
+        }
+
+        if (await _userManager.CheckPasswordAsync(student, password))
+        {
+            return true;
+        }
+
+        await _userManager.AccessFailedAsync(student);
+        return false;
     }
 
     [HttpGet]
@@ -153,30 +179,74 @@ public class AccountController : Controller
         }
 
         await _userManager.AddToRoleAsync(student, DbSeeder.StudentRole);
-        // Generate email confirmation token
-        var token = await _userManager.GenerateEmailConfirmationTokenAsync(student);
-        // Generate confirmation link
-        var confirmationLink = Url.Action(
-            "ConfirmEmail",
-            "Account",
-            new { userId = student.Id, token = token },
-            Request.Scheme);
-        // Create email message
-        var emailMessage = $"""
-    <h2>Welcome to UniConnect!</h2>
-    <p>Please confirm your email address by clicking the link below:</p>
-    <a href="{confirmationLink}">Confirm Email</a>
-    """;
-        // Send email using Brevo
-        await _emailService.SendEmailAsync(
-            student.Email!,
-            "Confirm your UniConnect account",
-            emailMessage);
 
-        TempData["Success"] = "Please check your email and click confirmation link to successfully register your account .";
+        if (!await TrySendConfirmationEmailAsync(student))
+        {
+            // The account is saved, so the student only needs a new link.
+            TempData["Error"] = "Your account was created, but we could not send the confirmation email. Please request a new link in a few minutes.";
+            TempData["ConfirmEmailAddress"] = student.Email;
+            return RedirectToAction(nameof(ResendConfirmation));
+        }
 
-        return RedirectToAction("Login");
+        TempData["Success"] = "Your account was created. Please open the link we emailed you to confirm it, then sign in.";
+        return RedirectToAction(nameof(Login));
+    }
 
+    [HttpGet]
+    public IActionResult ResendConfirmation()
+    {
+        return View(new ForgotPasswordViewModel { Email = TempData["ConfirmEmailAddress"] as string ?? string.Empty });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ResendConfirmation(ForgotPasswordViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        var student = await _userManager.FindByEmailAsync(model.Email.Trim());
+        if (student is not null && !student.EmailConfirmed && !await TrySendConfirmationEmailAsync(student))
+        {
+            TempData["Error"] = "Could not send the confirmation email right now. Please try again in a few minutes.";
+            return View(model);
+        }
+
+        // Same message whether or not the account exists.
+        TempData["Success"] = "If this email belongs to an unconfirmed account, we've sent a new confirmation link. Please check your inbox and spam folder.";
+        return RedirectToAction(nameof(Login));
+    }
+
+    private async Task<bool> TrySendConfirmationEmailAsync(Student student)
+    {
+        try
+        {
+            var token = await _userManager.GenerateEmailConfirmationTokenAsync(student);
+            var confirmationLink = Url.Action(
+                nameof(ConfirmEmail),
+                "Account",
+                new { userId = student.Id, token },
+                Request.Scheme);
+
+            var safeLink = HtmlEncoder.Default.Encode(confirmationLink ?? string.Empty);
+            var htmlMessage = $"""
+                <h2>Welcome to UniConnect!</h2>
+                <p>Please confirm your email address by clicking the link below:</p>
+                <p><a href="{safeLink}">Confirm Email</a></p>
+                """;
+
+            await _emailService.SendEmailAsync(
+                student.Email!,
+                "Confirm your UniConnect account",
+                htmlMessage);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send confirmation email.");
+            return false;
+        }
     }
 
     [HttpPost]
@@ -188,8 +258,14 @@ public class AccountController : Controller
         return RedirectToAction("Index", "Home");
     }
     [HttpGet]
-    public async Task<IActionResult> ConfirmEmail(string userId, string token)
+    public async Task<IActionResult> ConfirmEmail(string? userId, string? token)
     {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(token))
+        {
+            TempData["Error"] = "The confirmation link is incomplete. Please request a new one.";
+            return RedirectToAction(nameof(ResendConfirmation));
+        }
+
         var student = await _userManager.FindByIdAsync(userId);
 
         if (student == null)

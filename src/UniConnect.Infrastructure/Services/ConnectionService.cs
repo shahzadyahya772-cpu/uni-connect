@@ -140,6 +140,40 @@ public class ConnectionService
     }
 
     /// <summary>
+    /// Allows the sender (and only the sender) to withdraw/cancel a pending connection request.
+    /// </summary>
+    public async Task<ConnectionResult> CancelRequestAsync(
+        int requestId,
+        string currentStudentId,
+        CancellationToken cancellationToken = default)
+    {
+        var request = await _db.ConnectionRequests
+            .Include(c => c.ToStudent)
+            .FirstOrDefaultAsync(c => c.Id == requestId, cancellationToken);
+
+        if (request is null)
+        {
+            return ConnectionResult.Failure(ConnectionError.RequestNotFound, "Connection request not found.");
+        }
+
+        if (!string.Equals(request.FromStudentId, currentStudentId, StringComparison.Ordinal))
+        {
+            return ConnectionResult.Failure(ConnectionError.NotSender, "Only the sender can cancel this connection request.");
+        }
+
+        if (request.Status != ConnectionStatus.Pending)
+        {
+            return ConnectionResult.Failure(ConnectionError.RequestAlreadyHandled, "Only pending connection requests can be cancelled.");
+        }
+
+        var toName = request.ToStudent?.FullName ?? "the student";
+        _db.ConnectionRequests.Remove(request);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return ConnectionResult.Success($"Cancelled your connection request to {toName}.", requestId);
+    }
+
+    /// <summary>
     /// NFR-04: returns the peer's contact email only when an accepted connection exists.
     /// A pending or declined request (in either direction) always returns null.
     /// </summary>

@@ -166,7 +166,17 @@ public class GroupResultCardViewModel
     public bool ViewerIsOwner { get; set; }
     public bool ViewerIsMember { get; set; }
     public bool ViewerHasPendingRequest { get; set; }
-    public bool CanRequestJoin => !IsFull && !ViewerIsOwner && !ViewerIsMember && !ViewerHasPendingRequest;
+    public bool ViewerHasPendingInvite { get; set; }
+    public List<GroupRoleOptionViewModel> RoleOptions { get; set; } = new();
+    public bool CanRequestJoin => !IsFull && !ViewerIsOwner && !ViewerIsMember && !ViewerHasPendingRequest && !ViewerHasPendingInvite;
+}
+
+public class GroupRoleOptionViewModel
+{
+    public string RoleName { get; set; } = string.Empty;
+    public int RemainingCount { get; set; }
+    public bool HasExplicitCount { get; set; }
+    public bool IsFull { get; set; }
 }
 
 public class PeerResultCardViewModel

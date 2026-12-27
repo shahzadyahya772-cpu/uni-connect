@@ -42,6 +42,10 @@ else if (Model.Tab == BrowseTabs.SportsGroups)
                         {
                             <span class="badge text-bg-warning">Request pending</span>
                         }
+                        else if (group.ViewerHasPendingInvite)
+                        {
+                            <span class="badge uc-badge-soft-warning">Invited</span>
+                        }
                         @if (group.IsFull)
                         {
                             <span class="badge text-bg-danger">Full</span>
@@ -77,8 +81,20 @@ else if (Model.Tab == BrowseTabs.SportsGroups)
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         @if (group.CanRequestJoin)
                         {
-                            <form asp-controller="Groups" asp-action="RequestToJoin" method="post" class="d-inline">
+                            <form asp-controller="Groups" asp-action="RequestToJoin" method="post" class="d-inline-flex flex-wrap align-items-center gap-2">
                                 <input type="hidden" name="groupId" value="@group.GroupId" />
+                                @if (!group.IsStudyGroup && group.RoleOptions.Any())
+                                {
+                                    <select name="role" class="form-select form-select-sm w-auto" aria-label="Choose role for @group.Name">
+                                        <option value="Member">Any role</option>
+                                        @foreach (var opt in group.RoleOptions)
+                                        {
+                                            <option value="@opt.RoleName" disabled="@(opt.IsFull ? "disabled" : null)">
+                                                @opt.RoleName@(opt.HasExplicitCount ? (opt.IsFull ? " (filled)" : $" ({opt.RemainingCount} open)") : "")
+                                            </option>
+                                        }
+                                    </select>
+                                }
                                 <button type="submit" class="btn uc-btn-primary btn-sm px-3">Request to join</button>
                             </form>
                         }
@@ -91,8 +107,17 @@ else if (Model.Tab == BrowseTabs.SportsGroups)
                         {
                             <span class="small text-muted">You're already in this group.</span>
                         }
+                        else if (group.ViewerHasPendingInvite)
+                        {
+                            <span class="small text-muted">Invitation waiting — open the group to accept or decline.</span>
+                        }
                         else if (group.ViewerHasPendingRequest)
                         {
+                            <form asp-controller="Groups" asp-action="CancelJoinRequest" method="post" class="d-inline">
+                                <input type="hidden" name="groupId" value="@group.GroupId" />
+                                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm px-3">Cancel request</button>
+                            </form>
                             <span class="small text-muted">Waiting for the owner to respond.</span>
                         }
                     </div>

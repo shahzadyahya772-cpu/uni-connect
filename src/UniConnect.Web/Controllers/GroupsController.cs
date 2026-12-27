@@ -47,17 +47,26 @@ public class GroupsController : Controller
         }
 
         var groups = await _db.Groups
-            .AsSplitQuery()
             .Include(g => g.Memberships)
+            .Include(g => g.CreatedByStudent)
             .Include("Subject")
             .AsNoTracking()
-            .Where(g => g.Memberships.Any(m => m.StudentId == currentId && m.Status == MembershipStatus.Accepted))
+            .Where(g => g.Memberships.Any(m => m.StudentId == currentId &&
+                (m.Status == MembershipStatus.Accepted || m.Status == MembershipStatus.Invited)))
             .OrderBy(g => g.Name)
             .ToListAsync(cancellationToken);
 
+        var acceptedGroups = groups
+            .Where(g => g.Memberships.Any(m => m.StudentId == currentId && m.Status == MembershipStatus.Accepted))
+            .ToList();
+
+        var invitedGroups = groups
+            .Where(g => g.Memberships.Any(m => m.StudentId == currentId && m.Status == MembershipStatus.Invited))
+            .ToList();
+
         var model = new MyGroupsViewModel
         {
-            Groups = groups.Select(g =>
+            Groups = acceptedGroups.Select(g =>
             {
                 var accepted = g.Memberships.Count(m => m.Status == MembershipStatus.Accepted);
                 var myMembership = g.Memberships.First(m => m.StudentId == currentId && m.Status == MembershipStatus.Accepted);
@@ -84,6 +93,28 @@ public class GroupsController : Controller
                     Initials = UiConstants.Initials(g.Name),
                     AvatarTone = UiConstants.Tone(g.MatchKey)
                 };
+            }).ToList(),
+            PendingInvitations = invitedGroups.Select(g =>
+            {
+                var accepted = g.Memberships.Count(m => m.Status == MembershipStatus.Accepted);
+                var invite = g.Memberships.First(m => m.StudentId == currentId && m.Status == MembershipStatus.Invited);
+                return new GroupInvitationViewModel
+                {
+                    MembershipId = invite.Id,
+                    GroupId = g.Id,
+                    GroupName = g.Name,
+                    GroupKind = g.GroupKind,
+                    Tag = g.Tag,
+                    OwnerName = g.CreatedByStudent?.FullName ?? "Group owner",
+                    Role = string.IsNullOrWhiteSpace(invite.Role) ? "Member" : invite.Role,
+                    AcceptedCount = accepted,
+                    MaxCapacity = g.MaxCapacity,
+                    CapacityUnit = g.CapacityUnit,
+                    IsFull = g.IsFull(accepted),
+                    InvitedAgo = UiConstants.TimeAgo(invite.RequestedAtUtc),
+                    Initials = UiConstants.Initials(g.Name),
+                    AvatarTone = UiConstants.Tone(g.MatchKey)
+                };
             }).ToList()
         };
 
@@ -100,7 +131,6 @@ public class GroupsController : Controller
         }
 
         var group = await _db.Groups
-            .AsSplitQuery()
             .Include(g => g.Memberships).ThenInclude(m => m.Student)
             .Include(g => g.CreatedByStudent)
             .Include("Subject")
@@ -137,6 +167,7 @@ public class GroupsController : Controller
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
         var roleBreakdown = roleRequirements
+            .Where(req => !GroupMembershipService.IsReservedLeaderRole(req.RoleName))
             .Select(req => new RoleRequirementProgressViewModel
             {
                 RoleName = req.RoleName,
@@ -149,9 +180,10 @@ public class GroupsController : Controller
         var inviteSuggestions = isSports
             ? roleRequirements.Select(r => r.RoleName)
                 .Concat(UiConstants.SportsRoles)
+                .Where(r => !GroupMembershipService.IsReservedLeaderRole(r))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList()
-            : new List<string> { "Member", "Note-taker", "Presenter", "Group Leader" };
+            : new List<string> { "Member", "Note-taker", "Presenter", "Moderator" };
 
         var model = new GroupDetailViewModel
         {
@@ -177,6 +209,9 @@ public class GroupsController : Controller
             ViewerIsOwner = isOwner,
             ViewerIsMember = viewerMembership?.Status == MembershipStatus.Accepted,
             ViewerHasPendingRequest = viewerMembership?.Status == MembershipStatus.Pending,
+            ViewerHasPendingInvite = viewerMembership?.Status == MembershipStatus.Invited,
+            ViewerInviteMembershipId = viewerMembership?.Status == MembershipStatus.Invited ? viewerMembership.Id : 0,
+            ViewerInvitedRole = viewerMembership?.Status == MembershipStatus.Invited ? viewerMembership.Role : null,
             ViewerRole = viewerMembership?.Status == MembershipStatus.Accepted ? viewerMembership.Role : null,
             Members = acceptedMemberships.Select(m => new RosterMemberViewModel
             {
@@ -228,11 +263,27 @@ public class GroupsController : Controller
                 })
                 .ToList();
 
+            model.SentInvitations = group.Memberships
+                .Where(m => m.Status == MembershipStatus.Invited)
+                .OrderByDescending(m => m.RequestedAtUtc)
+                .Select(m => new SentInvitationViewModel
+                {
+                    MembershipId = m.Id,
+                    StudentId = m.StudentId,
+                    FullName = m.Student?.FullName ?? "Student",
+                    Initials = m.Student?.Initials ?? "?",
+                    AvatarTone = UiConstants.Tone(m.StudentId),
+                    Role = string.IsNullOrWhiteSpace(m.Role) ? "Member" : m.Role,
+                    SentAgo = UiConstants.TimeAgo(m.RequestedAtUtc)
+                })
+                .ToList();
+
             var acceptedIds = acceptedMemberships.Select(m => m.StudentId).ToHashSet(StringComparer.Ordinal);
             var students = await _db.Users.AsNoTracking()
                 .Where(s => !_db.UserRoles.Any(ur => ur.UserId == s.Id
                     && _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == DbSeeder.AdminRole)))
                 .OrderBy(s => s.FullName)
+                .Select(s => new { s.Id, s.FullName, s.RegistrationNo, s.Semester })
                 .ToListAsync(cancellationToken);
 
             model.InviteCandidates = students
@@ -243,6 +294,7 @@ public class GroupsController : Controller
                     var statusNote = membership?.Status switch
                     {
                         MembershipStatus.Pending => "request pending",
+                        MembershipStatus.Invited => "invitation pending",
                         MembershipStatus.Rejected => "previously declined",
                         _ => "not in group"
                     };
@@ -253,7 +305,8 @@ public class GroupsController : Controller
                         FullName = s.FullName,
                         RegistrationNo = s.RegistrationNo,
                         Semester = s.Semester,
-                        StatusNote = statusNote
+                        StatusNote = statusNote,
+                        Disabled = membership?.Status is MembershipStatus.Invited or MembershipStatus.Pending
                     };
                 })
                 .ToList();
@@ -438,6 +491,61 @@ public class GroupsController : Controller
     }
 
     [HttpPost]
+    public async Task<IActionResult> RespondToInvite(int membershipId, int groupId, bool accept, string? returnUrl, CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var result = await _membershipService.RespondToInviteAsync(membershipId, currentId, accept, cancellationToken);
+        TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
+
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
+
+        return RedirectToAction(accept && result.Succeeded ? nameof(Details) : nameof(Mine),
+            accept && result.Succeeded ? new { id = groupId } : null);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CancelJoinRequest(int groupId, string? returnUrl, CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var result = await _membershipService.CancelJoinRequestAsync(groupId, currentId, cancellationToken);
+        TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
+
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
+
+        return RedirectToAction(nameof(Details), new { id = groupId });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CancelInvite(int membershipId, int groupId, CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var result = await _membershipService.CancelInviteAsync(membershipId, currentId, cancellationToken);
+        TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
+        return RedirectToAction(nameof(Details), new { id = groupId });
+    }
+
+    [HttpPost]
     public async Task<IActionResult> UpdateRoleRequirements(
         int groupId,
         List<string>? roleNames,
@@ -484,6 +592,181 @@ public class GroupsController : Controller
             ? "Custom role requirements cleared."
             : "Role requirements updated.";
         return RedirectToAction(nameof(Details), new { id = groupId });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var group = await _db.Groups
+            .AsNoTracking()
+            .Include(g => g.Memberships)
+            .FirstOrDefaultAsync(g => g.Id == id, cancellationToken);
+
+        if (group is null)
+        {
+            return NotFound();
+        }
+
+        if (!string.Equals(group.CreatedByStudentId, currentId, StringComparison.Ordinal))
+        {
+            TempData["Error"] = "Only the group owner can edit this group.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var acceptedCount = group.Memberships.Count(m => m.Status == MembershipStatus.Accepted);
+        var model = new EditGroupViewModel
+        {
+            Id = group.Id,
+            GroupType = group is StudyGroup ? "Study" : "Sports",
+            AcceptedCount = acceptedCount,
+            Name = group.Name,
+            Description = group.Description,
+            MaxCapacity = group.MaxCapacity
+        };
+
+        if (group is SportsGroup sportsGroup)
+        {
+            model.SportType = sportsGroup.SportType;
+            model.Schedule = sportsGroup.Schedule;
+            model.Location = sportsGroup.Location;
+            model.NeededRoles = sportsGroup.NeededRoles;
+            var reqs = sportsGroup.RoleRequirements;
+            model.RoleNames = reqs.Select(r => r.RoleName).ToList();
+            model.RoleCounts = reqs.Select(r => (int?)r.Count).ToList();
+        }
+        else if (group is StudyGroup studyGroup)
+        {
+            model.SubjectId = studyGroup.SubjectId;
+            model.Level = studyGroup.Level;
+            model.SubjectOptions = await LoadSubjectOptionsAsync(cancellationToken);
+        }
+
+        return View(model);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Edit(EditGroupViewModel model, CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var group = await _db.Groups
+            .Include(g => g.Memberships)
+            .FirstOrDefaultAsync(g => g.Id == model.Id, cancellationToken);
+
+        if (group is null)
+        {
+            return NotFound();
+        }
+
+        if (!string.Equals(group.CreatedByStudentId, currentId, StringComparison.Ordinal))
+        {
+            TempData["Error"] = "Only the group owner can edit this group.";
+            return RedirectToAction(nameof(Details), new { id = model.Id });
+        }
+
+        var acceptedCount = group.Memberships.Count(m => m.Status == MembershipStatus.Accepted);
+        model.AcceptedCount = acceptedCount;
+        model.GroupType = group is StudyGroup ? "Study" : "Sports";
+
+        if (model.MaxCapacity < acceptedCount)
+        {
+            ModelState.AddModelError(
+                nameof(EditGroupViewModel.MaxCapacity),
+                $"Maximum capacity cannot be less than the {acceptedCount} accepted {(group.CapacityUnit)} currently in this group.");
+        }
+
+        string formattedNeededRoles = string.Empty;
+        if (group is SportsGroup)
+        {
+            if (string.IsNullOrWhiteSpace(model.SportType))
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.SportType), "Sport is required for a sports group.");
+            }
+
+            if (string.IsNullOrWhiteSpace(model.Schedule))
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.Schedule), "Schedule is required for a sports group.");
+            }
+
+            if (string.IsNullOrWhiteSpace(model.Location))
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.Location), "Location is required for a sports group.");
+            }
+
+            var (reqs, reqError) = BuildRoleRequirements(model.RoleNames, model.RoleCounts, model.MaxCapacity);
+            if (reqError is not null)
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.NeededRoles), reqError);
+            }
+            else if (reqs.Count > 0)
+            {
+                formattedNeededRoles = SportsGroup.FormatRoleRequirements(reqs);
+                if (formattedNeededRoles.Length > 250)
+                {
+                    ModelState.AddModelError(nameof(EditGroupViewModel.NeededRoles), "Too many custom roles — please shorten the role names or remove a few rows.");
+                }
+            }
+        }
+        else if (group is StudyGroup)
+        {
+            if (model.SubjectId is null)
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.SubjectId), "Choose a subject for the study group.");
+            }
+            else if (!await _db.StudySubjects.AnyAsync(s => s.Id == model.SubjectId, cancellationToken))
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.SubjectId), "Choose a valid subject from the list.");
+            }
+
+            if (string.IsNullOrWhiteSpace(model.Level))
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.Level), "Level is required for a study group.");
+            }
+            else if (!UiConstants.Levels.Contains(model.Level.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                ModelState.AddModelError(nameof(EditGroupViewModel.Level), "Level must be Beginner, Intermediate or Advanced.");
+            }
+        }
+
+        if (!ModelState.IsValid)
+        {
+            if (group is StudyGroup)
+            {
+                model.SubjectOptions = await LoadSubjectOptionsAsync(cancellationToken);
+            }
+            return View(model);
+        }
+
+        group.Name = model.Name.Trim();
+        group.Description = model.Description.Trim();
+        group.MaxCapacity = model.MaxCapacity;
+
+        if (group is SportsGroup sg)
+        {
+            sg.SportType = model.SportType!.Trim();
+            sg.Schedule = model.Schedule!.Trim();
+            sg.Location = model.Location!.Trim();
+            sg.NeededRoles = formattedNeededRoles;
+        }
+        else if (group is StudyGroup stg)
+        {
+            stg.SubjectId = model.SubjectId!.Value;
+            stg.Level = UiConstants.Levels.First(l => string.Equals(l, model.Level!.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        TempData["Success"] = $"“{group.Name}” has been updated.";
+        return RedirectToAction(nameof(Details), new { id = group.Id });
     }
 
     [HttpPost]
@@ -559,6 +842,11 @@ public class GroupsController : Controller
             if (name.Contains(',') || name.Contains(':'))
             {
                 return (new List<RoleRequirement>(), $"Role name “{name}” cannot contain commas or colons.");
+            }
+
+            if (GroupMembershipService.IsReservedLeaderRole(name))
+            {
+                return (new List<RoleRequirement>(), $"“{name}” is reserved for the group creator and cannot be added as a custom role requirement.");
             }
 
             if (!count.HasValue || count.Value < 1 || count.Value > 30)

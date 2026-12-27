@@ -1,0 +1,57 @@
+@model string
+@{
+    var currentSchedule = Model ?? string.Empty;
+    var days = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+}
+
+<div class="uc-schedule-picker" data-schedule-picker>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <label class="form-label fw-semibold mb-0" for="Schedule">Schedule</label>
+            <div class="form-text mt-0">Pick a specific date or weekly days with start &amp; end time — no manual typing needed.</div>
+        </div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Schedule mode">
+            <input type="radio" class="btn-check" name="_scheduleMode" id="schedule-mode-date" value="date" data-schedule-mode checked />
+            <label class="btn btn-outline-secondary" for="schedule-mode-date">Specific date</label>
+
+            <input type="radio" class="btn-check" name="_scheduleMode" id="schedule-mode-weekly" value="weekly" data-schedule-mode />
+            <label class="btn btn-outline-secondary" for="schedule-mode-weekly">Weekly days</label>
+        </div>
+    </div>
+
+    <div class="mb-3" data-schedule-panel="date">
+        <label class="form-label small fw-semibold" for="schedule-date-input">Select date</label>
+        <input type="date" id="schedule-date-input" class="form-control" data-schedule-date />
+    </div>
+
+    <div class="mb-3 d-none" data-schedule-panel="weekly">
+        <span class="form-label small fw-semibold d-block">Select day(s)</span>
+        <div class="uc-day-pill-grid">
+            @foreach (var day in days)
+            {
+                var shortLabel = day[..3];
+                var id = $"schedule-day-{day.ToLowerInvariant()}";
+                <input type="checkbox" class="btn-check" id="@id" value="@day" data-schedule-day />
+                <label class="btn uc-pill-check" for="@id" title="@day">@shortLabel</label>
+            }
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6">
+            <label class="form-label small fw-semibold" for="schedule-start-time">Start time</label>
+            <input type="time" id="schedule-start-time" class="form-control" value="17:00" data-schedule-start />
+        </div>
+        <div class="col-6">
+            <label class="form-label small fw-semibold" for="schedule-end-time">End time <span class="fw-normal text-muted">(optional)</span></label>
+            <input type="time" id="schedule-end-time" class="form-control" value="19:00" data-schedule-end />
+        </div>
+    </div>
+
+    <div class="uc-schedule-preview">
+        <span class="uc-eyebrow d-block mb-1">Saved schedule (used for matching)</span>
+        <input type="text" id="Schedule" name="Schedule" class="form-control form-control-sm"
+               value="@currentSchedule" maxlength="150"
+               placeholder="Pick a date or day and time above…" data-schedule-output />
+    </div>
+</div>

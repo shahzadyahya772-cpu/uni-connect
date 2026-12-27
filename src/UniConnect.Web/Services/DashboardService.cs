@@ -25,28 +25,25 @@ public class DashboardService
 
     public async Task<DashboardViewModel?> GetDashboardAsync(string studentId, CancellationToken cancellationToken = default)
     {
-        var current = await _db.Users
+        // Load all non-admin students + current student in ONE query graph instead of two separate queries.
+        var allUsers = await _db.Users
+            .AsNoTracking()
             .AsSplitQuery()
+            .Where(s => s.Id == studentId || !_db.UserRoles.Any(ur => ur.UserId == s.Id
+                && _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == DbSeeder.AdminRole)))
             .Include(s => s.Interests)
             .Include(s => s.StudentSkills).ThenInclude(ss => ss.Skill)
             .Include(s => s.StudySubjects)
             .Include(s => s.Availabilities)
-            .FirstOrDefaultAsync(s => s.Id == studentId, cancellationToken);
+            .ToListAsync(cancellationToken);
 
+        var current = allUsers.FirstOrDefault(s => s.Id == studentId);
         if (current is null)
         {
             return null;
         }
 
-        var candidates = await _db.Users
-            .AsSplitQuery()
-            .Where(s => s.Id != studentId)
-            .Include(s => s.Interests)
-            .Include(s => s.StudentSkills).ThenInclude(ss => ss.Skill)
-            .Include(s => s.StudySubjects)
-            .Include(s => s.Availabilities)
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
+        var candidates = allUsers.Where(s => s.Id != studentId).ToList();
 
         var requests = await _db.ConnectionRequests
             .AsNoTracking()
@@ -54,11 +51,10 @@ public class DashboardService
             .ToListAsync(cancellationToken);
 
         var groups = await _db.Groups
-            .AsSplitQuery()
+            .AsNoTracking()
             .Include(g => g.Memberships)
             .Include(g => g.CreatedByStudent)
             .Include("Subject")
-            .AsNoTracking()
             .ToListAsync(cancellationToken);
 
         var myGroupIds = groups

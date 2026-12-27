@@ -71,6 +71,13 @@ public class GroupMembershipService
                     MembershipError.RequestAlreadyPending,
                     $"You already have a pending request for {group.Name}.");
             }
+
+            if (existing.Status == MembershipStatus.Invited)
+            {
+                return MembershipResult.Failure(
+                    MembershipError.AlreadyInvited,
+                    $"You already have an invitation to join {group.Name}. Accept or decline it from your invitations.");
+            }
         }
 
         var acceptedCount = group.Memberships.Count(m => m.Status == MembershipStatus.Accepted);
@@ -83,6 +90,31 @@ public class GroupMembershipService
         }
 
         var assignedRole = NormalizeRole(preferredRole);
+        if (!string.Equals(group.CreatedByStudentId, studentId, StringComparison.Ordinal) && IsReservedLeaderRole(assignedRole))
+        {
+            return MembershipResult.Failure(
+                MembershipError.ReservedRole,
+                $"Only the group creator can hold the {assignedRole} role. Please choose a different role.");
+        }
+
+        if (group is SportsGroup sportsGroup && !string.Equals(assignedRole, "Member", StringComparison.OrdinalIgnoreCase))
+        {
+            var roleReq = sportsGroup.RoleRequirements.FirstOrDefault(r =>
+                r.HasExplicitCount && string.Equals(r.RoleName, assignedRole, StringComparison.OrdinalIgnoreCase));
+            if (roleReq is not null)
+            {
+                var filled = group.Memberships.Count(m =>
+                    m.Status == MembershipStatus.Accepted &&
+                    string.Equals(m.Role?.Trim(), roleReq.RoleName, StringComparison.OrdinalIgnoreCase));
+                if (filled >= roleReq.Count)
+                {
+                    return MembershipResult.Failure(
+                        MembershipError.RoleFull,
+                        $"All {roleReq.Count} {roleReq.RoleName} {(roleReq.Count == 1 ? "slot is" : "slots are")} already filled in {group.Name}. Please choose another open role.");
+                }
+            }
+        }
+
         var now = DateTime.UtcNow;
         if (existing is not null)
         {
@@ -180,10 +212,22 @@ public class GroupMembershipService
                     $"{group.Name} is already full ({acceptedCount}/{group.MaxCapacity} {group.CapacityUnit}). Reject a request or remove a member before accepting more.");
             }
 
-            membership.Status = MembershipStatus.Accepted;
+            string? nextRole = null;
             if (!string.IsNullOrWhiteSpace(assignedRole))
             {
-                membership.Role = NormalizeRole(assignedRole);
+                nextRole = NormalizeRole(assignedRole);
+                if (!string.Equals(group.CreatedByStudentId, membership.StudentId, StringComparison.Ordinal) && IsReservedLeaderRole(nextRole))
+                {
+                    return MembershipResult.Failure(
+                        MembershipError.ReservedRole,
+                        $"Only the group creator can hold the {nextRole} role.");
+                }
+            }
+
+            membership.Status = MembershipStatus.Accepted;
+            if (nextRole is not null)
+            {
+                membership.Role = nextRole;
             }
             membership.RespondedAtUtc = DateTime.UtcNow;
 
@@ -201,8 +245,9 @@ public class GroupMembershipService
     }
 
     /// <summary>
-    /// Owner-initiated invitation. The student is added directly as an accepted member,
-    /// still subject to the same capacity and duplicate rules.
+    /// Owner-initiated invitation. Creates a pending invitation that the student must
+    /// explicitly accept before being added to the group (never auto-accepted).
+    /// Capacity and duplicate rules are still enforced here.
     /// </summary>
     public async Task<MembershipResult> InviteStudentAsync(
         int groupId,
@@ -234,11 +279,28 @@ public class GroupMembershipService
         }
 
         var existing = group.Memberships.FirstOrDefault(m => m.StudentId == studentId);
-        if (existing is not null && existing.Status == MembershipStatus.Accepted)
+        if (existing is not null)
         {
-            return MembershipResult.Failure(
-                MembershipError.AlreadyMember,
-                $"{student.FullName} is already a member of {group.Name}.");
+            if (existing.Status == MembershipStatus.Accepted)
+            {
+                return MembershipResult.Failure(
+                    MembershipError.AlreadyMember,
+                    $"{student.FullName} is already a member of {group.Name}.");
+            }
+
+            if (existing.Status == MembershipStatus.Invited)
+            {
+                return MembershipResult.Failure(
+                    MembershipError.AlreadyInvited,
+                    $"An invitation is already waiting for {student.FullName} to accept.");
+            }
+
+            if (existing.Status == MembershipStatus.Pending)
+            {
+                return MembershipResult.Failure(
+                    MembershipError.RequestAlreadyPending,
+                    $"{student.FullName} has already requested to join {group.Name}. Review their request in Pending join requests.");
+            }
         }
 
         var acceptedCount = group.Memberships.Count(m => m.Status == MembershipStatus.Accepted);
@@ -252,13 +314,20 @@ public class GroupMembershipService
 
         var now = DateTime.UtcNow;
         var assignedRole = NormalizeRole(role);
+        if (!string.Equals(group.CreatedByStudentId, studentId, StringComparison.Ordinal) && IsReservedLeaderRole(assignedRole))
+        {
+            return MembershipResult.Failure(
+                MembershipError.ReservedRole,
+                $"Only the group creator can hold the {assignedRole} role. Please choose another role to invite as.");
+        }
 
         if (existing is not null)
         {
-            existing.Status = MembershipStatus.Accepted;
+            // Reuse a previously declined/rejected row so uniqueness on (GroupId, StudentId) holds.
+            existing.Status = MembershipStatus.Invited;
             existing.Role = assignedRole;
-            existing.RespondedAtUtc = now;
             existing.RequestedAtUtc = now;
+            existing.RespondedAtUtc = null;
         }
         else
         {
@@ -267,15 +336,140 @@ public class GroupMembershipService
                 GroupId = groupId,
                 StudentId = studentId,
                 Role = assignedRole,
-                Status = MembershipStatus.Accepted,
+                Status = MembershipStatus.Invited,
                 RequestedAtUtc = now,
-                RespondedAtUtc = now
+                RespondedAtUtc = null
             };
             _db.GroupMemberships.Add(existing);
         }
 
         await _db.SaveChangesAsync(cancellationToken);
-        return MembershipResult.Success($"{student.FullName} was added to {group.Name} as {assignedRole}.", existing.Id);
+        return MembershipResult.Success(
+            $"Invitation sent to {student.FullName} as {assignedRole}. They will join once they accept.",
+            existing.Id);
+    }
+
+    /// <summary>
+    /// Allows the invited student (and only that student) to accept or decline a group invitation.
+    /// Re-checks group capacity on acceptance so the group can never overflow.
+    /// </summary>
+    public async Task<MembershipResult> RespondToInviteAsync(
+        int membershipId,
+        string studentId,
+        bool accept,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await _db.GroupMemberships
+            .Include(m => m.Group!)
+            .ThenInclude(g => g.Memberships)
+            .FirstOrDefaultAsync(m => m.Id == membershipId, cancellationToken);
+
+        if (membership is null || membership.Group is null)
+        {
+            return MembershipResult.Failure(MembershipError.RequestNotFound, "Invitation not found.");
+        }
+
+        if (!string.Equals(membership.StudentId, studentId, StringComparison.Ordinal))
+        {
+            return MembershipResult.Failure(
+                MembershipError.NotInvitedStudent,
+                "Only the invited student can accept or decline this invitation.");
+        }
+
+        if (membership.Status != MembershipStatus.Invited)
+        {
+            return MembershipResult.Failure(
+                MembershipError.RequestAlreadyReviewed,
+                "This invitation has already been handled.");
+        }
+
+        var group = membership.Group;
+        if (accept)
+        {
+            var acceptedCount = group.Memberships.Count(m => m.Status == MembershipStatus.Accepted);
+            IJoinable joinable = group;
+            if (joinable.IsFull(acceptedCount))
+            {
+                return MembershipResult.Failure(
+                    MembershipError.GroupFull,
+                    $"{group.Name} is already full ({acceptedCount}/{group.MaxCapacity} {group.CapacityUnit}). You cannot join right now.");
+            }
+
+            membership.Status = MembershipStatus.Accepted;
+            membership.RespondedAtUtc = DateTime.UtcNow;
+            await _db.SaveChangesAsync(cancellationToken);
+            return MembershipResult.Success($"You joined {group.Name} as {membership.Role}.", membership.Id);
+        }
+
+        membership.Status = MembershipStatus.Rejected;
+        membership.RespondedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+        return MembershipResult.Success($"You declined the invitation to {group.Name}.", membership.Id);
+    }
+
+    /// <summary>
+    /// Allows a student to cancel/withdraw their own pending join request.
+    /// </summary>
+    public async Task<MembershipResult> CancelJoinRequestAsync(
+        int groupId,
+        string studentId,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await _db.GroupMemberships
+            .Include(m => m.Group)
+            .FirstOrDefaultAsync(m => m.GroupId == groupId && m.StudentId == studentId, cancellationToken);
+
+        if (membership is null || membership.Status != MembershipStatus.Pending)
+        {
+            return MembershipResult.Failure(
+                MembershipError.RequestNotFound,
+                "You do not have a pending join request for this group.");
+        }
+
+        var groupName = membership.Group?.Name ?? "this group";
+        _db.GroupMemberships.Remove(membership);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return MembershipResult.Success($"Cancelled your join request to {groupName}.", membership.Id);
+    }
+
+    /// <summary>
+    /// Allows the group owner to cancel/withdraw a pending invitation before the student responds.
+    /// </summary>
+    public async Task<MembershipResult> CancelInviteAsync(
+        int membershipId,
+        string ownerId,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await _db.GroupMemberships
+            .Include(m => m.Group)
+            .Include(m => m.Student)
+            .FirstOrDefaultAsync(m => m.Id == membershipId, cancellationToken);
+
+        if (membership is null || membership.Group is null)
+        {
+            return MembershipResult.Failure(MembershipError.RequestNotFound, "Invitation not found.");
+        }
+
+        if (!string.Equals(membership.Group.CreatedByStudentId, ownerId, StringComparison.Ordinal))
+        {
+            return MembershipResult.Failure(
+                MembershipError.NotGroupOwner,
+                "Only the group owner can cancel this invitation.");
+        }
+
+        if (membership.Status != MembershipStatus.Invited)
+        {
+            return MembershipResult.Failure(
+                MembershipError.RequestAlreadyReviewed,
+                "Only pending invitations can be cancelled.");
+        }
+
+        var studentName = membership.Student?.FullName ?? "the student";
+        _db.GroupMemberships.Remove(membership);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return MembershipResult.Success($"Cancelled the invitation sent to {studentName}.", membership.Id);
     }
 
     /// <summary>
@@ -308,6 +502,18 @@ public class GroupMembershipService
         await _db.SaveChangesAsync(cancellationToken);
 
         return MembershipResult.Success($"“{groupName}” has been deleted.");
+    }
+
+    public static bool IsReservedLeaderRole(string? role)
+    {
+        if (string.IsNullOrWhiteSpace(role))
+        {
+            return false;
+        }
+
+        var normalized = role.Trim();
+        return string.Equals(normalized, "Captain", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(normalized, "Group Leader", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string NormalizeRole(string? role)

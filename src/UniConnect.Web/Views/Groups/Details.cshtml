@@ -28,6 +28,26 @@
                 {
                     <span class="badge text-bg-success">Member · @Model.ViewerRole</span>
                 }
+                else if (Model.ViewerHasPendingInvite)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="uc-status-pill uc-status-warning">You're invited as @(Model.ViewerInvitedRole ?? "Member")</span>
+                        <form asp-controller="Groups" asp-action="RespondToInvite" method="post" class="d-inline">
+                            <input type="hidden" name="membershipId" value="@Model.ViewerInviteMembershipId" />
+                            <input type="hidden" name="groupId" value="@Model.Id" />
+                            <input type="hidden" name="accept" value="true" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn uc-btn-primary px-3" @(Model.IsFull ? "disabled" : null)>Accept invitation</button>
+                        </form>
+                        <form asp-controller="Groups" asp-action="RespondToInvite" method="post" class="d-inline">
+                            <input type="hidden" name="membershipId" value="@Model.ViewerInviteMembershipId" />
+                            <input type="hidden" name="groupId" value="@Model.Id" />
+                            <input type="hidden" name="accept" value="false" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn btn-outline-secondary px-3">Decline</button>
+                        </form>
+                    </div>
+                }
                 else if (Model.ViewerHasPendingRequest)
                 {
                     <span class="badge text-bg-warning">Request pending</span>
@@ -98,10 +118,11 @@
                         }
                     </a>
                     <a class="btn btn-outline-secondary px-3" href="#invite-student">Invite a student</a>
+                    <a class="btn btn-outline-secondary px-3" asp-controller="Groups" asp-action="Edit" asp-route-id="@Model.Id">Edit group</a>
                     @if (Model.IsSportsGroup)
                     {
                         <button type="button" class="btn btn-outline-secondary px-3" data-bs-toggle="modal" data-bs-target="#editRolesModal">
-                            Edit role requirements
+                            Edit roles
                         </button>
                     }
                     <button type="button" class="btn btn-outline-danger btn-sm ms-sm-auto px-3" data-bs-toggle="modal" data-bs-target="#deleteGroupModal">
@@ -113,28 +134,65 @@
                     <span class="uc-status-pill uc-status-success"><span aria-hidden="true">✓</span> You're in this group as @Model.ViewerRole</span>
                     <a class="btn btn-outline-secondary px-3" href="#roster">View roster</a>
                 }
+                else if (Model.ViewerHasPendingInvite)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="uc-status-pill uc-status-warning">You're invited as @(Model.ViewerInvitedRole ?? "Member")</span>
+                        <form asp-controller="Groups" asp-action="RespondToInvite" method="post" class="d-inline">
+                            <input type="hidden" name="membershipId" value="@Model.ViewerInviteMembershipId" />
+                            <input type="hidden" name="groupId" value="@Model.Id" />
+                            <input type="hidden" name="accept" value="true" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn uc-btn-primary px-3" @(Model.IsFull ? "disabled" : null)>Accept invitation</button>
+                        </form>
+                        <form asp-controller="Groups" asp-action="RespondToInvite" method="post" class="d-inline">
+                            <input type="hidden" name="membershipId" value="@Model.ViewerInviteMembershipId" />
+                            <input type="hidden" name="groupId" value="@Model.Id" />
+                            <input type="hidden" name="accept" value="false" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn btn-outline-secondary px-3">Decline</button>
+                        </form>
+                    </div>
+                }
                 else if (Model.ViewerHasPendingRequest)
                 {
                     <button type="button" class="btn btn-outline-secondary px-3" disabled>Request pending</button>
+                    <form asp-controller="Groups" asp-action="CancelJoinRequest" method="post" class="d-inline">
+                        <input type="hidden" name="groupId" value="@Model.Id" />
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" class="btn btn-outline-danger btn-sm px-3">Cancel request</button>
+                    </form>
                     <span class="small text-muted">The group owner needs to respond to your request.</span>
                 }
                 else if (Model.CanRequestJoin)
                 {
                     <form asp-controller="Groups" asp-action="RequestToJoin" method="post" class="d-flex flex-wrap align-items-center gap-2">
                         <input type="hidden" name="groupId" value="@Model.Id" />
-                        @if (Model.IsSportsGroup && Model.RoleBreakdown.Any())
+                        @if (Model.IsSportsGroup)
                         {
-                            <select name="role" class="form-select form-select-sm w-auto" aria-label="Preferred role">
+                            <select name="role" class="form-select form-select-sm w-auto" aria-label="Choose your preferred role">
                                 <option value="Member">Any role (Member)</option>
-                                @foreach (var req in Model.RoleBreakdown)
+                                @if (Model.RoleBreakdown.Any())
                                 {
-                                    <option value="@req.RoleName">@req.RoleName@(req.HasExplicitCount ? (req.IsSatisfied ? " (filled)" : $" ({req.RemainingCount} needed)") : "")</option>
+                                    @foreach (var req in Model.RoleBreakdown)
+                                    {
+                                        <option value="@req.RoleName" disabled="@(req.HasExplicitCount && req.IsSatisfied ? "disabled" : null)">
+                                            @req.RoleName@(req.HasExplicitCount ? (req.IsSatisfied ? " (filled)" : $" ({req.RemainingCount} needed)") : "")
+                                        </option>
+                                    }
+                                }
+                                else
+                                {
+                                    @foreach (var role in Model.InviteRoleSuggestions)
+                                    {
+                                        <option value="@role">@role</option>
+                                    }
                                 }
                             </select>
                         }
                         <button type="submit" class="btn uc-btn-primary btn-lg px-4">Request to join</button>
                     </form>
-                    <span class="small text-muted">The owner will review your request.</span>
+                    <span class="small text-muted">Pick your role — the owner will review your request.</span>
                 }
                 else if (Model.IsFull)
                 {
@@ -340,7 +398,7 @@
         {
             <section class="uc-card p-4 mb-4" id="invite-student">
                 <h2 class="h5 fw-bold mb-0">Invite a student</h2>
-                <p class="small text-muted mb-3">Invited students are added straight to the roster as accepted members, so the capacity limit still applies.</p>
+                <p class="small text-muted mb-3">Invitations require the student's approval — they are added to the roster only after they accept, and the capacity limit still applies.</p>
 
                 @if (Model.IsFull)
                 {
@@ -358,7 +416,7 @@
                             <option value="">Choose a student…</option>
                             @foreach (var candidate in Model.InviteCandidates)
                             {
-                                <option value="@candidate.StudentId">@candidate.FullName — @candidate.RegistrationNo (@candidate.StatusNote)</option>
+                                <option value="@candidate.StudentId" disabled="@(candidate.Disabled ? "disabled" : null)">@candidate.FullName — @candidate.RegistrationNo (@candidate.StatusNote)</option>
                             }
                         </select>
                     </div>
@@ -366,6 +424,7 @@
                         <label class="form-label fw-semibold small" for="invite-role-input">Role in group</label>
                         <input class="form-control" id="invite-role-input" name="role" value="@Model.InviteRoleDefault"
                                list="invite-role-list" maxlength="40" placeholder="e.g. Bowler" />
+                        <div class="form-text mt-1">Only the creator can be @(Model.IsSportsGroup ? "Captain" : "Group Leader").</div>
                         <datalist id="invite-role-list">
                             @foreach (var role in Model.InviteRoleSuggestions)
                             {
@@ -377,6 +436,36 @@
                         <button type="submit" class="btn uc-btn-primary">Send invite</button>
                     </div>
                 </form>
+
+                @if (Model.SentInvitations.Any())
+                {
+                    <div class="mt-4 pt-3 border-top">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 fw-bold mb-0">Pending invitations</h3>
+                            <span class="badge uc-badge-soft-warning">@Model.SentInvitations.Count awaiting approval</span>
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            @foreach (var invite in Model.SentInvitations)
+                            {
+                                <div class="d-flex align-items-center justify-content-between gap-2 py-2 px-3 rounded-3 bg-light">
+                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                        <span class="uc-avatar uc-avatar-xs tone-@invite.AvatarTone flex-shrink-0">@invite.Initials</span>
+                                        <a class="fw-semibold small text-decoration-none text-reset text-truncate" asp-controller="Profile" asp-action="Index" asp-route-id="@invite.StudentId">@invite.FullName</a>
+                                        <span class="badge uc-role-badge">@invite.Role</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                        <span class="small text-muted text-nowrap">Sent @invite.SentAgo</span>
+                                        <form asp-controller="Groups" asp-action="CancelInvite" method="post" class="d-inline">
+                                            <input type="hidden" name="membershipId" value="@invite.MembershipId" />
+                                            <input type="hidden" name="groupId" value="@Model.Id" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Cancel</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
             </section>
         }
     </div>

@@ -16,6 +16,55 @@
     </div>
 </div>
 
+@if (Model.PendingInvitations.Any())
+{
+    <section class="uc-card p-4 mb-4" id="invitations">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+            <h2 class="h5 fw-bold mb-0">Group invitations</h2>
+            <span class="badge rounded-pill text-bg-warning">@Model.PendingInvitations.Count waiting for your approval</span>
+        </div>
+        <p class="small text-muted mb-3">You are never added to a group without your consent. Accept to join, or decline to stay out.</p>
+
+        @foreach (var invite in Model.PendingInvitations)
+        {
+            <div class="uc-request-row">
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                    <div class="uc-avatar tone-@invite.AvatarTone flex-shrink-0">@invite.Initials</div>
+                    <div class="min-w-0">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <a class="fw-bold text-decoration-none text-reset" asp-controller="Groups" asp-action="Details" asp-route-id="@invite.GroupId">@invite.GroupName</a>
+                            <span class="badge uc-badge-soft-primary">@invite.GroupKind</span>
+                            <span class="badge uc-badge-soft-teal">@invite.Tag</span>
+                            @if (invite.IsFull)
+                            {
+                                <span class="badge text-bg-danger">Full</span>
+                            }
+                        </div>
+                        <div class="small text-muted">
+                            Invited by <strong class="text-body">@invite.OwnerName</strong> as <strong class="text-body">@invite.Role</strong>
+                            · @invite.AcceptedCount/@invite.MaxCapacity @invite.CapacityUnit · @invite.InvitedAgo
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                    <form asp-controller="Groups" asp-action="RespondToInvite" method="post" class="d-inline">
+                        <input type="hidden" name="membershipId" value="@invite.MembershipId" />
+                        <input type="hidden" name="groupId" value="@invite.GroupId" />
+                        <input type="hidden" name="accept" value="true" />
+                        <button type="submit" class="btn uc-btn-primary btn-sm px-3" @(invite.IsFull ? "disabled" : null)>Accept</button>
+                    </form>
+                    <form asp-controller="Groups" asp-action="RespondToInvite" method="post" class="d-inline">
+                        <input type="hidden" name="membershipId" value="@invite.MembershipId" />
+                        <input type="hidden" name="groupId" value="@invite.GroupId" />
+                        <input type="hidden" name="accept" value="false" />
+                        <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Decline</button>
+                    </form>
+                </div>
+            </div>
+        }
+    </section>
+}
+
 @if (!Model.Groups.Any())
 {
     <div class="uc-card uc-empty p-5 text-center">

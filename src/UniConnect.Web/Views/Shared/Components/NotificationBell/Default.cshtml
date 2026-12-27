@@ -46,6 +46,16 @@
                     </span>
                 </a>
             }
+            @if (Model.PendingInvitations > 0)
+            {
+                <a class="dropdown-item uc-notif-item" asp-controller="Groups" asp-action="Mine" asp-fragment="invitations">
+                    <span class="uc-notif-dot uc-notif-dot-amber" aria-hidden="true"></span>
+                    <span>
+                        <strong>@Model.PendingInvitations @(Model.PendingInvitations == 1 ? "group invitation" : "group invitations")</strong>
+                        <span class="d-block text-muted small">Accept or decline invitations waiting for your approval</span>
+                    </span>
+                </a>
+            }
             @if (Model.PendingJoinRequests > 0)
             {
                 <a class="dropdown-item uc-notif-item" asp-controller="Groups" asp-action="Mine">

@@ -90,11 +90,9 @@
                             <input asp-for="Location" class="form-control" placeholder="e.g. UET Main Ground" />
                             <span asp-validation-for="Location" class="text-danger small"></span>
                         </div>
-                        <div class="col-md-6">
-                            <label asp-for="Schedule" class="form-label fw-semibold"></label>
-                            <input asp-for="Schedule" class="form-control" placeholder="e.g. Saturday Evening" />
-                            <div class="form-text">Include the day and time of day (Morning, Afternoon or Evening) so schedule matching works.</div>
-                            <span asp-validation-for="Schedule" class="text-danger small"></span>
+                        <div class="col-12">
+                            <partial name="_SchedulePicker" model="Model.Schedule" />
+                            <span asp-validation-for="Schedule" class="text-danger small d-block mt-1"></span>
                         </div>
                         <div class="col-12">
                             <div class="uc-role-builder" data-role-builder data-capacity-input-selector="[data-capacity-input]">

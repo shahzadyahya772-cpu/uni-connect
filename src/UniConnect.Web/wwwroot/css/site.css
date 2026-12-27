@@ -38,8 +38,8 @@ html {
         radial-gradient(1100px 520px at 88% -8%, rgba(79, 70, 229, .10), transparent 62%),
         radial-gradient(900px 440px at 2% 0%, rgba(13, 148, 136, .08), transparent 58%);
     background-repeat: no-repeat;
-    background-attachment: fixed;
     min-height: 100vh;
+    overflow-x: clip;
     display: flex;
     flex-direction: column;
     -webkit-font-smoothing: antialiased;
@@ -251,6 +251,7 @@ a:hover {
 
 .uc-notif-dot-primary { background: var(--uc-primary); }
 .uc-notif-dot-teal { background: var(--uc-teal); }
+.uc-notif-dot-amber { background: var(--uc-amber); }
 
 .uc-notif-empty {
     width: 46px;
@@ -1127,6 +1128,32 @@ img.uc-avatar {
     border: 1px dashed #cfd5ea;
 }
 
+.uc-schedule-picker {
+    padding: 1rem;
+    border-radius: 14px;
+    background: #fff;
+    border: 1px dashed #cfd5ea;
+}
+
+.uc-day-pill-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: .38rem;
+}
+
+.uc-schedule-preview {
+    padding: .7rem .85rem;
+    border-radius: 11px;
+    background: #f5f6ff;
+    border: 1px solid #e3e6fb;
+}
+
+@media (max-width: 575.98px) {
+    .uc-day-pill-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
 .uc-role-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 110px auto;
@@ -1776,8 +1803,12 @@ img.uc-avatar {
 
 .uc-pill-check-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
     gap: .38rem;
+}
+
+.uc-pill-check-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .uc-pill-check {
@@ -2162,7 +2193,7 @@ img.uc-avatar {
     transition: background-color .12s ease;
 }
 
-.uc-avail-edit tbody td:has(.uc-avail-check:checked) {
+.uc-avail-edit tbody td:has([data-avail-check]:checked) {
     background: rgba(79, 70, 229, .06);
 }
 

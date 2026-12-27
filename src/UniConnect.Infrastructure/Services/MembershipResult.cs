@@ -10,7 +10,11 @@ public enum MembershipError
     GroupFull = 5,
     RequestNotFound = 6,
     NotGroupOwner = 7,
-    RequestAlreadyReviewed = 8
+    RequestAlreadyReviewed = 8,
+    AlreadyInvited = 9,
+    NotInvitedStudent = 10,
+    ReservedRole = 11,
+    RoleFull = 12
 }
 
 /// <summary>Outcome of a group membership operation, with a UI-safe message.</summary>

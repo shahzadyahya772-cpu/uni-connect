@@ -20,6 +20,7 @@ public class ProfileViewModel
     public string ContactHint { get; set; } = string.Empty;
 
     public ConnectionStatus? ConnectionStatus { get; set; }
+    public int ConnectionRequestId { get; set; }
     public bool ConnectionInitiatedByMe { get; set; }
     public bool IsConnected { get; set; }
 

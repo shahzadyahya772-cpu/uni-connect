@@ -195,4 +195,34 @@ public class ConnectionServiceTests
         Assert.Equal("ahmed@uniconnect.test", await service.GetContactEmailIfConnectedAsync(sara.Id, ahmed.Id));
         Assert.Equal("sara@uniconnect.test", await service.GetContactEmailIfConnectedAsync(ahmed.Id, sara.Id));
     }
+
+    [Fact]
+    public async Task CancelRequest_OnlySenderCanCancelPendingRequest()
+    {
+        using var db = TestSupport.CreateDb();
+        var (ahmed, sara, bilal) = await SeedStudentsAsync(db);
+        var service = new ConnectionService(db);
+        var sent = await service.SendRequestAsync(ahmed.Id, sara.Id, ConnectionType.StudyPartner, "Shared subject");
+
+        // Recipient and unrelated users cannot cancel someone else's request.
+        var byRecipient = await service.CancelRequestAsync(sent.RequestId, sara.Id);
+        Assert.False(byRecipient.Succeeded);
+        Assert.Equal(ConnectionError.NotSender, byRecipient.Error);
+
+        var byOutsider = await service.CancelRequestAsync(sent.RequestId, bilal.Id);
+        Assert.False(byOutsider.Succeeded);
+        Assert.Equal(ConnectionError.NotSender, byOutsider.Error);
+
+        // Sender cancels pending request cleanly.
+        var cancelled = await service.CancelRequestAsync(sent.RequestId, ahmed.Id);
+        Assert.True(cancelled.Succeeded);
+        Assert.Empty(await db.ConnectionRequests.ToListAsync());
+
+        // Cannot cancel an accepted request.
+        var second = await service.SendRequestAsync(ahmed.Id, sara.Id, ConnectionType.StudyPartner, "Retry");
+        Assert.True((await service.RespondToRequestAsync(second.RequestId, sara.Id, accept: true)).Succeeded);
+        var afterAccept = await service.CancelRequestAsync(second.RequestId, ahmed.Id);
+        Assert.False(afterAccept.Succeeded);
+        Assert.Equal(ConnectionError.RequestAlreadyHandled, afterAccept.Error);
+    }
 }

@@ -27,12 +27,16 @@ public class GroupDetailViewModel
     public bool ViewerIsOwner { get; set; }
     public bool ViewerIsMember { get; set; }
     public bool ViewerHasPendingRequest { get; set; }
+    public bool ViewerHasPendingInvite { get; set; }
+    public int ViewerInviteMembershipId { get; set; }
+    public string? ViewerInvitedRole { get; set; }
     public string? ViewerRole { get; set; }
-    public bool CanRequestJoin => !IsFull && !ViewerIsOwner && !ViewerIsMember && !ViewerHasPendingRequest;
+    public bool CanRequestJoin => !IsFull && !ViewerIsOwner && !ViewerIsMember && !ViewerHasPendingRequest && !ViewerHasPendingInvite;
 
     public List<RosterMemberViewModel> Members { get; set; } = new();
     public List<RosterSlotViewModel> OpenSlots { get; set; } = new();
     public List<PendingRequestViewModel> PendingRequests { get; set; } = new();
+    public List<SentInvitationViewModel> SentInvitations { get; set; } = new();
     public List<InviteCandidateViewModel> InviteCandidates { get; set; } = new();
 
     public string NextEventTitle { get; set; } = "Next scheduled match";
@@ -98,4 +102,16 @@ public class InviteCandidateViewModel
     public string RegistrationNo { get; set; } = string.Empty;
     public int Semester { get; set; }
     public string StatusNote { get; set; } = string.Empty;
+    public bool Disabled { get; set; }
+}
+
+public class SentInvitationViewModel
+{
+    public int MembershipId { get; set; }
+    public string StudentId { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Initials { get; set; } = "?";
+    public int AvatarTone { get; set; }
+    public string Role { get; set; } = "Member";
+    public string SentAgo { get; set; } = string.Empty;
 }

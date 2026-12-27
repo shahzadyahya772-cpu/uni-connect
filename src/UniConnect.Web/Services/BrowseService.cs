@@ -30,12 +30,6 @@ public class BrowseService
         string currentStudentId,
         CancellationToken cancellationToken = default)
     {
-        var current = await LoadCurrentStudentAsync(currentStudentId, cancellationToken);
-        if (current is null)
-        {
-            throw new InvalidOperationException("The signed-in student profile could not be loaded.");
-        }
-
         var tab = query.NormalizedTab;
         var days = ParseDays(query.Day);
         var slots = ParseSlots(query.Slot);
@@ -129,7 +123,7 @@ public class BrowseService
                 break;
         }
 
-        model.Results = await BuildResultsAsync(query, current, tab, cancellationToken);
+        model.Results = await GetResultsAsync(query, currentStudentId, cancellationToken);
         return model;
     }
 
@@ -138,27 +132,19 @@ public class BrowseService
         string currentStudentId,
         CancellationToken cancellationToken = default)
     {
+        var tab = query.NormalizedTab;
+        if (tab is BrowseTabs.StudyPartners or BrowseTabs.SkillExchange)
+        {
+            return await BuildPeerResultsAsync(query, currentStudentId, tab, cancellationToken);
+        }
+
         var current = await LoadCurrentStudentAsync(currentStudentId, cancellationToken);
         if (current is null)
         {
             throw new InvalidOperationException("The signed-in student profile could not be loaded.");
         }
 
-        return await BuildResultsAsync(query, current, query.NormalizedTab, cancellationToken);
-    }
-
-    private async Task<BrowseResultsViewModel> BuildResultsAsync(
-        BrowseQuery query,
-        Student current,
-        string tab,
-        CancellationToken cancellationToken)
-    {
-        return tab switch
-        {
-            BrowseTabs.StudyPartners => await BuildPeerResultsAsync(query, current, tab, cancellationToken),
-            BrowseTabs.SkillExchange => await BuildPeerResultsAsync(query, current, tab, cancellationToken),
-            _ => await BuildGroupResultsAsync(query, current, tab, cancellationToken)
-        };
+        return await BuildGroupResultsAsync(query, current, tab, cancellationToken);
     }
 
     private async Task<BrowseResultsViewModel> BuildGroupResultsAsync(
@@ -176,11 +162,10 @@ public class BrowseService
         var slots = ParseSlots(query.Slot);
 
         var groups = await _db.Groups
-            .AsSplitQuery()
+            .AsNoTracking()
             .Include(g => g.Memberships)
             .Include(g => g.CreatedByStudent)
             .Include("Subject")
-            .AsNoTracking()
             .ToListAsync(cancellationToken);
 
         var filtered = groups.Where(group =>
@@ -261,7 +246,9 @@ public class BrowseService
                 MatchScore = suggestion.Score,
                 ViewerIsOwner = group.CreatedByStudentId == current.Id,
                 ViewerIsMember = membership?.Status == MembershipStatus.Accepted,
-                ViewerHasPendingRequest = membership?.Status == MembershipStatus.Pending
+                ViewerHasPendingRequest = membership?.Status == MembershipStatus.Pending,
+                ViewerHasPendingInvite = membership?.Status == MembershipStatus.Invited,
+                RoleOptions = BuildGroupRoleOptions(group)
             });
         }
 
@@ -283,7 +270,7 @@ public class BrowseService
 
     private async Task<BrowseResultsViewModel> BuildPeerResultsAsync(
         BrowseQuery query,
-        Student current,
+        string currentStudentId,
         string tab,
         CancellationToken cancellationToken)
     {
@@ -296,18 +283,25 @@ public class BrowseService
         var days = ParseDays(query.Day);
         var slots = ParseSlots(query.Slot);
 
-        // Admin accounts moderate the platform; they are not peers in the match feed.
-        var candidates = await _db.Users
+        // Load signed-in student and all non-admin peers in ONE query graph (cuts DB round-trips in half).
+        var allUsers = await _db.Users
+            .AsNoTracking()
             .AsSplitQuery()
-            .Where(s => s.Id != current.Id)
-            .Where(s => !_db.UserRoles.Any(ur => ur.UserId == s.Id
+            .Where(s => s.Id == currentStudentId || !_db.UserRoles.Any(ur => ur.UserId == s.Id
                 && _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == DbSeeder.AdminRole)))
             .Include(s => s.Interests)
             .Include(s => s.StudentSkills).ThenInclude(ss => ss.Skill)
             .Include(s => s.StudySubjects)
             .Include(s => s.Availabilities)
-            .AsNoTracking()
             .ToListAsync(cancellationToken);
+
+        var current = allUsers.FirstOrDefault(s => s.Id == currentStudentId);
+        if (current is null)
+        {
+            throw new InvalidOperationException("The signed-in student profile could not be loaded.");
+        }
+
+        var candidates = allUsers.Where(s => s.Id != currentStudentId).ToList();
 
         var requests = await _db.ConnectionRequests
             .AsNoTracking()
@@ -504,6 +498,37 @@ public class BrowseService
         var dayOk = days.Count == 0 || days.Any(d => schedule.Contains(d.ToString(), StringComparison.OrdinalIgnoreCase));
         var slotOk = slots.Count == 0 || slots.Any(s => schedule.Contains(s.ToString(), StringComparison.OrdinalIgnoreCase));
         return dayOk && slotOk;
+    }
+
+    private static List<GroupRoleOptionViewModel> BuildGroupRoleOptions(Group group)
+    {
+        if (group is not SportsGroup sportsGroup)
+        {
+            return new List<GroupRoleOptionViewModel>();
+        }
+
+        var filledCounts = group.Memberships
+            .Where(m => m.Status == MembershipStatus.Accepted && !string.IsNullOrWhiteSpace(m.Role))
+            .GroupBy(m => m.Role.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var options = sportsGroup.RoleRequirements
+            .Where(r => !UniConnect.Infrastructure.Services.GroupMembershipService.IsReservedLeaderRole(r.RoleName))
+            .Select(r =>
+            {
+                var filled = filledCounts.GetValueOrDefault(r.RoleName, 0);
+                var remaining = Math.Max(0, r.Count - filled);
+                return new GroupRoleOptionViewModel
+                {
+                    RoleName = r.RoleName,
+                    HasExplicitCount = r.HasExplicitCount,
+                    RemainingCount = remaining,
+                    IsFull = r.HasExplicitCount && filled >= r.Count
+                };
+            })
+            .ToList();
+
+        return options;
     }
 
     private static string BuildGroupHaystack(Group group) =>

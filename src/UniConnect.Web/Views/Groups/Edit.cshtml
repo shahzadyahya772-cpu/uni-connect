@@ -1,0 +1,219 @@
+@model EditGroupViewModel
+@{
+    ViewData["Title"] = $"Edit {Model.Name}";
+    var isStudy = string.Equals(Model.GroupType, "Study", StringComparison.OrdinalIgnoreCase);
+    var minCapacity = Math.Max(2, Model.AcceptedCount);
+}
+
+<nav aria-label="Breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-controller="Groups" asp-action="Mine">My Groups</a></li>
+        <li class="breadcrumb-item"><a class="text-decoration-none" asp-controller="Groups" asp-action="Details" asp-route-id="@Model.Id">@Model.Name</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Edit</li>
+    </ol>
+</nav>
+
+<div class="uc-page-head mb-4">
+    <span class="uc-eyebrow">Manage group</span>
+    <h1 class="display-6 fw-bold mb-1">Edit group details</h1>
+    <p class="text-muted mb-0">Update your group's name, description, schedule, capacity, and role requirements. Changes apply immediately.</p>
+</div>
+
+<form asp-controller="Groups" asp-action="Edit" method="post" id="edit-group-form">
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="GroupType" />
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-8">
+            <section class="uc-card p-4 p-lg-5 mb-4">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                    <h2 class="h5 fw-bold mb-0">Basic details</h2>
+                    <span class="badge @(isStudy ? "uc-badge-soft-teal" : "uc-badge-soft-primary")">
+                        @(isStudy ? "Study group" : "Sports group")
+                    </span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Name" class="form-label fw-semibold"></label>
+                    <input asp-for="Name" class="form-control form-control-lg" placeholder="e.g. UET Tigers Cricket XI" />
+                    <span asp-validation-for="Name" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Description" class="form-label fw-semibold"></label>
+                    <textarea asp-for="Description" class="form-control" rows="4"
+                              placeholder="What does the group do, who is it for, and what should members expect?"></textarea>
+                    <div class="form-text">10–1000 characters.</div>
+                    <span asp-validation-for="Description" class="text-danger small"></span>
+                </div>
+
+                @if (!isStudy)
+                {
+                    <div class="uc-form-section">
+                        <div class="uc-form-section-head">
+                            <span class="uc-section-icon" aria-hidden="true">🏆</span>
+                            <div>
+                                <h3 class="h6 fw-bold mb-0">Sports details</h3>
+                                <p class="small text-muted mb-0">Update the sport, schedule, location, and exact role counts you need.</p>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label asp-for="SportType" class="form-label fw-semibold"></label>
+                                <input asp-for="SportType" class="form-control" placeholder="e.g. Cricket" list="sport-suggestions" />
+                                <datalist id="sport-suggestions">
+                                    <option value="Cricket"></option>
+                                    <option value="Futsal"></option>
+                                    <option value="Football"></option>
+                                    <option value="Badminton"></option>
+                                    <option value="Table Tennis"></option>
+                                    <option value="Basketball"></option>
+                                </datalist>
+                                <span asp-validation-for="SportType" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="Location" class="form-label fw-semibold"></label>
+                                <input asp-for="Location" class="form-control" placeholder="e.g. UET Main Ground" />
+                                <span asp-validation-for="Location" class="text-danger small"></span>
+                            </div>
+                            <div class="col-12">
+                                <partial name="_SchedulePicker" model="Model.Schedule" />
+                                <span asp-validation-for="Schedule" class="text-danger small d-block mt-1"></span>
+                            </div>
+                            <div class="col-12">
+                                <div class="uc-role-builder" data-role-builder data-capacity-input-selector="[data-capacity-input]">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                        <div>
+                                            <label class="form-label fw-semibold mb-0">Custom role requirements <span class="fw-normal text-muted">(optional)</span></label>
+                                            <div class="form-text mt-0">Set exactly how many players you need per role — e.g. 5 Batsmen, 4 Bowlers, 1 Wicket-keeper.</div>
+                                        </div>
+                                        <span class="badge uc-badge-soft-primary" data-role-total>0 / @Model.MaxCapacity assigned</span>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-2 mb-2">
+                                        <span class="small text-muted align-self-center me-1">Quick add:</span>
+                                        @foreach (var rolePreset in new[] { "Batsman", "Bowler", "All-rounder", "Wicket-keeper", "Goalkeeper", "Striker" })
+                                        {
+                                            <button type="button" class="btn btn-sm uc-quick-role-btn" data-role-quick="@rolePreset">+ @rolePreset</button>
+                                        }
+                                    </div>
+
+                                    <div class="d-flex flex-column gap-2 mb-2" data-role-rows>
+                                        @{
+                                            var rowCount = Math.Max(Model.RoleNames.Count, Model.RoleCounts.Count);
+                                            for (var i = 0; i < rowCount; i++)
+                                            {
+                                                var rName = i < Model.RoleNames.Count ? Model.RoleNames[i] : string.Empty;
+                                                var rCount = i < Model.RoleCounts.Count && Model.RoleCounts[i].HasValue ? Model.RoleCounts[i]!.Value : 1;
+                                                if (string.IsNullOrWhiteSpace(rName))
+                                                {
+                                                    continue;
+                                                }
+                                                <div class="uc-role-row" data-role-row>
+                                                    <input type="text" class="form-control form-control-sm" name="RoleNames" value="@rName"
+                                                           maxlength="40" list="sports-role-suggestions" placeholder="Role name (e.g. Bowler)" />
+                                                    <div class="input-group input-group-sm uc-role-count-group">
+                                                        <span class="input-group-text">Qty</span>
+                                                        <input type="number" class="form-control text-center" name="RoleCounts" value="@rCount"
+                                                               min="1" max="30" step="1" aria-label="Required player count" data-role-count />
+                                                    </div>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary uc-role-remove" data-role-remove aria-label="Remove role">×</button>
+                                                </div>
+                                            }
+                                        }
+                                    </div>
+
+                                    <datalist id="sports-role-suggestions">
+                                        @foreach (var suggestion in UiConstants.SportsRoles)
+                                        {
+                                            <option value="@suggestion"></option>
+                                        }
+                                        <option value="Goalkeeper"></option>
+                                        <option value="Defender"></option>
+                                        <option value="Midfielder"></option>
+                                        <option value="Striker"></option>
+                                        <option value="Winger"></option>
+                                        <option value="Doubles partner"></option>
+                                    </datalist>
+
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                        <button type="button" class="btn btn-sm uc-btn-soft" data-role-add>+ Add custom role</button>
+                                        <span class="small text-danger d-none" data-role-warning></span>
+                                    </div>
+                                    <span asp-validation-for="NeededRoles" class="text-danger small d-block mt-1"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="uc-form-section">
+                        <div class="uc-form-section-head">
+                            <span class="uc-section-icon" aria-hidden="true">📚</span>
+                            <div>
+                                <h3 class="h6 fw-bold mb-0">Study details</h3>
+                                <p class="small text-muted mb-0">Update the subject and level for this study circle.</p>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-7">
+                                <label asp-for="SubjectId" class="form-label fw-semibold"></label>
+                                <select asp-for="SubjectId" class="form-select">
+                                    <option value="">Choose a subject…</option>
+                                    @foreach (var subject in Model.SubjectOptions)
+                                    {
+                                        <option value="@subject.Id">@subject.Label</option>
+                                    }
+                                </select>
+                                <span asp-validation-for="SubjectId" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-5">
+                                <label asp-for="Level" class="form-label fw-semibold"></label>
+                                <select asp-for="Level" class="form-select">
+                                    <option value="">Choose a level…</option>
+                                    @foreach (var level in UiConstants.Levels)
+                                    {
+                                        <option value="@level">@level</option>
+                                    }
+                                </select>
+                                <span asp-validation-for="Level" class="text-danger small"></span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="uc-sidebar-sticky">
+                <section class="uc-card p-4 mb-4">
+                    <div class="uc-eyebrow mb-2">Membership limit</div>
+                    <label asp-for="MaxCapacity" class="form-label fw-semibold"></label>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <button type="button" class="btn btn-outline-secondary uc-stepper-btn" data-capacity-step="-1" aria-label="Decrease capacity">−</button>
+                        <input asp-for="MaxCapacity" class="form-control text-center fw-bold fs-5" type="number" min="@minCapacity" max="30" step="1" data-capacity-input />
+                        <button type="button" class="btn btn-outline-secondary uc-stepper-btn" data-capacity-step="1" aria-label="Increase capacity">+</button>
+                    </div>
+                    <div class="form-text mb-1">
+                        Between @minCapacity and 30 (currently <strong>@Model.AcceptedCount</strong> accepted in this group).
+                    </div>
+                    <span asp-validation-for="MaxCapacity" class="text-danger small"></span>
+                </section>
+
+                <section class="uc-card p-4">
+                    <h2 class="h6 fw-bold mb-2">Save changes</h2>
+                    <div asp-validation-summary="ModelOnly" class="uc-validation-summary text-danger small mb-3"></div>
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn uc-btn-primary btn-lg">Save changes</button>
+                        <a class="btn btn-outline-secondary" asp-controller="Groups" asp-action="Details" asp-route-id="@Model.Id">Cancel</a>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

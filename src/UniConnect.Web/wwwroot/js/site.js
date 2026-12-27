@@ -436,12 +436,17 @@
 
         var capacityInput = document.querySelector('[data-capacity-input]');
         if (capacityInput) {
+            var minCap = parseInt(capacityInput.getAttribute('min') || '2', 10);
+            var maxCap = parseInt(capacityInput.getAttribute('max') || '30', 10);
+            if (isNaN(minCap)) { minCap = 2; }
+            if (isNaN(maxCap)) { maxCap = 30; }
+
             var clamp = function (value) {
                 var parsed = parseInt(value, 10);
                 if (isNaN(parsed)) {
-                    parsed = 11;
+                    parsed = Math.max(minCap, 11);
                 }
-                return Math.min(30, Math.max(2, parsed));
+                return Math.min(maxCap, Math.max(minCap, parsed));
             };
 
             Array.prototype.forEach.call(document.querySelectorAll('[data-capacity-step]'), function (button) {
@@ -691,6 +696,226 @@
         });
     }
 
+    /* ----------------------------------------------------------------------
+       Schedule picker (Specific date or Weekly days + Start/End time)
+       Builds a readable string containing the day name & Morning/Afternoon/Evening
+       so MatchingService and Browse schedule filters keep working automatically.
+       ---------------------------------------------------------------------- */
+    function initSchedulePickers() {
+        var pickers = document.querySelectorAll('[data-schedule-picker]');
+        var dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+        function formatTime12(hhmm) {
+            if (!hhmm || hhmm.indexOf(':') < 0) {
+                return '';
+            }
+            var parts = hhmm.split(':');
+            var h = parseInt(parts[0], 10);
+            var m = parseInt(parts[1], 10);
+            if (isNaN(h) || isNaN(m)) {
+                return '';
+            }
+            var ampm = h >= 12 ? 'PM' : 'AM';
+            var h12 = h % 12;
+            if (h12 === 0) {
+                h12 = 12;
+            }
+            return h12 + ':' + String(m).padStart(2, '0') + ' ' + ampm;
+        }
+
+        function timeSlotLabel(hhmm) {
+            if (!hhmm || hhmm.indexOf(':') < 0) {
+                return '';
+            }
+            var h = parseInt(hhmm.split(':')[0], 10);
+            if (isNaN(h)) {
+                return '';
+            }
+            if (h < 12) {
+                return 'Morning';
+            }
+            if (h < 17) {
+                return 'Afternoon';
+            }
+            return 'Evening';
+        }
+
+        function parse12To24(text) {
+            var match = text.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+            if (!match) {
+                return null;
+            }
+            var h = parseInt(match[1], 10);
+            var m = parseInt(match[2], 10);
+            var ampm = match[3].toUpperCase();
+            if (ampm === 'PM' && h < 12) {
+                h += 12;
+            } else if (ampm === 'AM' && h === 12) {
+                h = 0;
+            }
+            return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+        }
+
+        function joinDays(list) {
+            if (list.length === 0) {
+                return '';
+            }
+            if (list.length === 1) {
+                return list[0];
+            }
+            if (list.length === 2) {
+                return list[0] + ' & ' + list[1];
+            }
+            return list.slice(0, -1).join(', ') + ' & ' + list[list.length - 1];
+        }
+
+        Array.prototype.forEach.call(pickers, function (picker) {
+            var modeRadios = picker.querySelectorAll('[data-schedule-mode]');
+            var datePanel = picker.querySelector('[data-schedule-panel="date"]');
+            var weeklyPanel = picker.querySelector('[data-schedule-panel="weekly"]');
+            var dateInput = picker.querySelector('[data-schedule-date]');
+            var dayChecks = picker.querySelectorAll('[data-schedule-day]');
+            var startInput = picker.querySelector('[data-schedule-start]');
+            var endInput = picker.querySelector('[data-schedule-end]');
+            var output = picker.querySelector('[data-schedule-output]');
+
+            if (!output) {
+                return;
+            }
+
+            function currentMode() {
+                var checked = picker.querySelector('[data-schedule-mode]:checked');
+                return checked ? checked.value : 'date';
+            }
+
+            function setMode(mode) {
+                Array.prototype.forEach.call(modeRadios, function (r) {
+                    r.checked = r.value === mode;
+                });
+                if (datePanel) {
+                    datePanel.classList.toggle('d-none', mode !== 'date');
+                }
+                if (weeklyPanel) {
+                    weeklyPanel.classList.toggle('d-none', mode !== 'weekly');
+                }
+            }
+
+            function rebuild() {
+                var mode = currentMode();
+                var startVal = startInput ? startInput.value : '';
+                var endVal = endInput ? endInput.value : '';
+                var startText = formatTime12(startVal);
+                var endText = formatTime12(endVal);
+                var slot = timeSlotLabel(startVal);
+                var timePart = '';
+
+                if (startText && endText) {
+                    timePart = startText + ' – ' + endText;
+                } else if (startText) {
+                    timePart = startText;
+                }
+
+                if (slot) {
+                    timePart = timePart ? timePart + ' (' + slot + ')' : slot;
+                }
+
+                if (mode === 'date') {
+                    if (!dateInput || !dateInput.value) {
+                        return;
+                    }
+                    var parts = dateInput.value.split('-');
+                    if (parts.length !== 3) {
+                        return;
+                    }
+                    var dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+                    if (isNaN(dt.getTime())) {
+                        return;
+                    }
+                    var dayLabel = dayNames[dt.getDay()];
+                    var dateLabel = dt.getDate() + ' ' + monthNames[dt.getMonth()] + ' ' + dt.getFullYear();
+                    output.value = dayLabel + ', ' + dateLabel + (timePart ? ' · ' + timePart : '');
+                } else {
+                    var selectedDays = [];
+                    Array.prototype.forEach.call(dayChecks, function (chk) {
+                        if (chk.checked) {
+                            selectedDays.push(chk.value);
+                        }
+                    });
+                    if (selectedDays.length === 0) {
+                        return;
+                    }
+                    output.value = joinDays(selectedDays) + (timePart ? ' · ' + timePart : '');
+                }
+            }
+
+            // Pre-populate controls when editing an existing schedule string.
+            var existing = (output.value || '').trim();
+            if (existing) {
+                var dateMatch = existing.match(/(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{4})/i);
+                var timeMatches = existing.match(/\d{1,2}:\d{2}\s*(?:AM|PM)/gi);
+
+                if (timeMatches && timeMatches.length >= 1 && startInput) {
+                    var parsedStart = parse12To24(timeMatches[0]);
+                    if (parsedStart) {
+                        startInput.value = parsedStart;
+                    }
+                }
+                if (timeMatches && timeMatches.length >= 2 && endInput) {
+                    var parsedEnd = parse12To24(timeMatches[1]);
+                    if (parsedEnd) {
+                        endInput.value = parsedEnd;
+                    }
+                }
+
+                if (dateMatch && dateInput) {
+                    var d = String(parseInt(dateMatch[1], 10)).padStart(2, '0');
+                    var mIdx = monthNames.findIndex(function (mn) {
+                        return mn.toLowerCase() === dateMatch[2].toLowerCase();
+                    });
+                    if (mIdx >= 0) {
+                        dateInput.value = dateMatch[3] + '-' + String(mIdx + 1).padStart(2, '0') + '-' + d;
+                    }
+                    setMode('date');
+                } else {
+                    var foundDay = false;
+                    Array.prototype.forEach.call(dayChecks, function (chk) {
+                        if (existing.toLowerCase().indexOf(chk.value.toLowerCase()) >= 0) {
+                            chk.checked = true;
+                            foundDay = true;
+                        }
+                    });
+                    if (foundDay) {
+                        setMode('weekly');
+                    }
+                }
+            }
+
+            Array.prototype.forEach.call(modeRadios, function (radio) {
+                radio.addEventListener('change', function () {
+                    setMode(radio.value);
+                    rebuild();
+                });
+            });
+
+            if (dateInput) {
+                dateInput.addEventListener('change', rebuild);
+                dateInput.addEventListener('input', rebuild);
+            }
+            Array.prototype.forEach.call(dayChecks, function (chk) {
+                chk.addEventListener('change', rebuild);
+            });
+            if (startInput) {
+                startInput.addEventListener('change', rebuild);
+                startInput.addEventListener('input', rebuild);
+            }
+            if (endInput) {
+                endInput.addEventListener('change', rebuild);
+                endInput.addEventListener('input', rebuild);
+            }
+        });
+    }
+
     ready(function () {
         initChipEditors();
         initBioCounter();
@@ -699,6 +924,7 @@
         initBrowse();
         initCreateGroup();
         initRoleBuilders();
+        initSchedulePickers();
         initCopyButtons();
     });
 })();

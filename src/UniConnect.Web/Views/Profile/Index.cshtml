@@ -325,7 +325,15 @@
                     else if (Model.ConnectionStatus == ConnectionStatus.Pending && Model.ConnectionInitiatedByMe)
                     {
                         <div class="uc-status-pill uc-status-warning mb-3">Request pending</div>
-                        <p class="small text-muted mb-0">You've sent @Model.FirstName a connection request. Contact details unlock automatically once they accept.</p>
+                        <p class="small text-muted mb-3">You've sent @Model.FirstName a connection request. Contact details unlock automatically once they accept.</p>
+                        @if (Model.ConnectionRequestId > 0)
+                        {
+                            <form asp-controller="Connections" asp-action="Cancel" method="post">
+                                <input type="hidden" name="requestId" value="@Model.ConnectionRequestId" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm w-100">Cancel request</button>
+                            </form>
+                        }
                     }
                     else if (Model.ConnectionStatus == ConnectionStatus.Pending)
                     {

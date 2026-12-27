@@ -1,6 +1,9 @@
+using System.Text;
+using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using UniConnect.Core.Entities;
 using UniConnect.Infrastructure.Data;
@@ -15,12 +18,18 @@ public class AccountController : Controller
     private readonly UserManager<Student> _userManager;
     private readonly SignInManager<Student> _signInManager;
     private readonly IEmailService _emailService;
+    private readonly ILogger<AccountController> _logger;
 
-    public AccountController(UserManager<Student> userManager, SignInManager<Student> signInManager, IEmailService emailService)
+    public AccountController(
+        UserManager<Student> userManager,
+        SignInManager<Student> signInManager,
+        IEmailService emailService,
+        ILogger<AccountController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _emailService = emailService;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -198,6 +207,122 @@ public class AccountController : Controller
 
         TempData["Error"] = "Email confirmation failed.";
         return RedirectToAction("Login");
+    }
+
+    [HttpGet]
+    public IActionResult ForgotPassword()
+    {
+        return View(new ForgotPasswordViewModel());
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        const string safeMessage = "If an account exists for that email address, we've sent a password reset link. Please check your inbox and spam folder.";
+
+        var email = model.Email.Trim();
+        var student = await _userManager.FindByEmailAsync(email);
+        if (student is null)
+        {
+            TempData["Success"] = safeMessage;
+            return RedirectToAction(nameof(Login));
+        }
+
+        try
+        {
+            var rawToken = await _userManager.GeneratePasswordResetTokenAsync(student);
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+            var resetLink = Url.Action(
+                nameof(ResetPassword),
+                "Account",
+                new { email = student.Email, token = encodedToken },
+                Request.Scheme);
+
+            var safeLink = HtmlEncoder.Default.Encode(resetLink ?? string.Empty);
+            var htmlMessage = $"""
+                <h2>Reset your UniConnect password</h2>
+                <p>Hi {HtmlEncoder.Default.Encode(student.FirstName)},</p>
+                <p>We received a request to reset your password. Click the link below to choose a new password:</p>
+                <p><a href="{safeLink}">Reset Password</a></p>
+                <p>If you did not request this, you can safely ignore this email.</p>
+                """;
+
+            await _emailService.SendEmailAsync(
+                student.Email!,
+                "Reset your UniConnect password",
+                htmlMessage);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send password reset email.");
+            TempData["Error"] = "Could not send the reset email right now. Please make sure SMTP email settings are configured in user secrets or appsettings.";
+            return View(model);
+        }
+
+        TempData["Success"] = safeMessage;
+        return RedirectToAction(nameof(Login));
+    }
+
+    [HttpGet]
+    public IActionResult ResetPassword(string? email, string? token)
+    {
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(token))
+        {
+            TempData["Error"] = "The password reset link is invalid or incomplete. Please request a new one.";
+            return RedirectToAction(nameof(ForgotPassword));
+        }
+
+        return View(new ResetPasswordViewModel
+        {
+            Email = email.Trim(),
+            Token = token
+        });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        var student = await _userManager.FindByEmailAsync(model.Email.Trim());
+        if (student is null)
+        {
+            TempData["Success"] = "Your password has been reset. You can now sign in with your new password.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        string decodedToken;
+        try
+        {
+            decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(model.Token));
+        }
+        catch (FormatException)
+        {
+            ModelState.AddModelError(string.Empty, "This password reset link is invalid or corrupted. Please request a new one.");
+            return View(model);
+        }
+
+        var result = await _userManager.ResetPasswordAsync(student, decodedToken, model.Password);
+        if (result.Succeeded)
+        {
+            TempData["Success"] = "Your password has been reset successfully. You can now sign in!";
+            return RedirectToAction(nameof(Login));
+        }
+
+        foreach (var error in result.Errors)
+        {
+            ModelState.AddModelError(string.Empty, error.Description);
+        }
+
+        return View(model);
     }
 
     [HttpGet]

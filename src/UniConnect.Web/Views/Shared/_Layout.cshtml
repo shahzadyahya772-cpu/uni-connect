@@ -1,11 +1,19 @@
 ﻿@inject Microsoft.AspNetCore.Identity.UserManager<Student> UserManager
+@inject UniConnect.Web.Services.NotificationService NotificationService
 @{
-    var currentUser = User.Identity?.IsAuthenticated == true ? await UserManager.GetUserAsync(User) : null;
-    var displayName = currentUser?.FullName ?? User.Identity?.Name ?? "Account";
-    var initials = currentUser?.Initials ?? UiConstants.Initials(displayName);
-    var avatarTone = UiConstants.Tone(currentUser?.Id ?? displayName);
-    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var userId = isAuthenticated ? UserManager.GetUserId(User) : null;
+    // Single SQL round-trip shared with NotificationBellViewComponent via scoped request cache.
+    var navInfo = !string.IsNullOrWhiteSpace(userId)
+        ? await NotificationService.GetForStudentAsync(userId)
+        : new NotificationSummary(0, 0, 0, null);
+    var displayName = navInfo.DisplayName ?? User.Identity?.Name ?? "Account";
+    var initials = UiConstants.Initials(displayName);
+    var avatarTone = UiConstants.Tone(userId ?? displayName);
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+    var isFullBleedPage = string.Equals(controller, "Home", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(action, "Index", StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -105,7 +113,16 @@
                 </div>
             }
         </div>
-        @RenderBody()
+        @if (isFullBleedPage)
+        {
+            @RenderBody()
+        }
+        else
+        {
+            <div class="container-xl uc-page-container">
+                @RenderBody()
+            </div>
+        }
     </main>
 
     <footer class="uc-footer">

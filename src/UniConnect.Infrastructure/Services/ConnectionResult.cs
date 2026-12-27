@@ -10,7 +10,8 @@ public enum ConnectionError
     InvalidReason = 5,
     RequestNotFound = 6,
     NotRecipient = 7,
-    RequestAlreadyHandled = 8
+    RequestAlreadyHandled = 8,
+    NotSender = 9
 }
 
 /// <summary>Outcome of a connection-request operation, with a UI-safe message.</summary>

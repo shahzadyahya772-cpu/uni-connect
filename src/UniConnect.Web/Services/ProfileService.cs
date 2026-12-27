@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using UniConnect.Core.Entities;
 using UniConnect.Core.Enums;
 using UniConnect.Infrastructure.Data;
@@ -23,11 +24,15 @@ public class ProfileService
 {
     private readonly ApplicationDbContext _db;
     private readonly ConnectionService _connectionService;
+    private readonly IMemoryCache _cache;
 
-    public ProfileService(ApplicationDbContext db, ConnectionService connectionService)
+    private static readonly TimeSpan CatalogCacheDuration = TimeSpan.FromMinutes(10);
+
+    public ProfileService(ApplicationDbContext db, ConnectionService connectionService, IMemoryCache cache)
     {
         _db = db;
         _connectionService = connectionService;
+        _cache = cache;
     }
 
     public async Task<ProfileViewModel?> GetProfileAsync(
@@ -36,6 +41,7 @@ public class ProfileService
         CancellationToken cancellationToken = default)
     {
         var target = await _db.Users
+            .AsNoTracking()
             .AsSplitQuery()
             .Include(s => s.Interests)
             .Include(s => s.StudentSkills).ThenInclude(ss => ss.Skill)
@@ -97,24 +103,27 @@ public class ProfileService
         }
         else
         {
-            // NFR-04: contact details only come back when the connection is accepted.
-            var contact = await _connectionService.GetContactEmailIfConnectedAsync(currentStudentId, target.Id, cancellationToken);
-            model.CanSeeContact = contact is not null;
-            model.ContactEmail = contact;
-            model.ContactHint = contact is not null
+            // Single ConnectionRequests query handles both contact privacy gating (NFR-04) and status UI.
+            var request = await _db.ConnectionRequests
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    c => (c.FromStudentId == currentStudentId && c.ToStudentId == target.Id) ||
+                         (c.FromStudentId == target.Id && c.ToStudentId == currentStudentId),
+                    cancellationToken);
+
+            var isConnected = request?.Status == ConnectionStatus.Accepted;
+            model.CanSeeContact = isConnected;
+            model.ContactEmail = isConnected ? target.Email : null;
+            model.ContactHint = isConnected
                 ? "Visible because your connection request was accepted."
                 : "Contact details are hidden. They unlock automatically once a connection request between you is accepted.";
-
-            var request = await _db.ConnectionRequests.FirstOrDefaultAsync(
-                c => (c.FromStudentId == currentStudentId && c.ToStudentId == target.Id) ||
-                     (c.FromStudentId == target.Id && c.ToStudentId == currentStudentId),
-                cancellationToken);
 
             if (request is not null && request.Status is ConnectionStatus.Pending or ConnectionStatus.Accepted)
             {
                 model.ConnectionStatus = request.Status;
+                model.ConnectionRequestId = request.Id;
                 model.ConnectionInitiatedByMe = request.FromStudentId == currentStudentId;
-                model.IsConnected = request.Status == ConnectionStatus.Accepted;
+                model.IsConnected = isConnected;
             }
 
             model.SharedGroupsCount = await _db.Groups.CountAsync(
@@ -131,6 +140,7 @@ public class ProfileService
         CancellationToken cancellationToken = default)
     {
         var student = await _db.Users
+            .AsNoTracking()
             .AsSplitQuery()
             .Include(s => s.Interests)
             .Include(s => s.StudentSkills)
@@ -167,20 +177,32 @@ public class ProfileService
 
     public async Task PopulateOptionsAsync(ProfileEditViewModel model, CancellationToken cancellationToken = default)
     {
-        model.InterestOptions = await _db.Interests.AsNoTracking()
-            .OrderBy(i => i.Category).ThenBy(i => i.Name)
-            .Select(i => new CatalogOption(i.Id, $"{i.Name} · {i.Category}"))
-            .ToListAsync(cancellationToken);
+        model.InterestOptions = await _cache.GetOrCreateAsync("catalog:interests", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CatalogCacheDuration;
+            return await _db.Interests.AsNoTracking()
+                .OrderBy(i => i.Category).ThenBy(i => i.Name)
+                .Select(i => new CatalogOption(i.Id, $"{i.Name} · {i.Category}"))
+                .ToListAsync(cancellationToken);
+        }) ?? new List<CatalogOption>();
 
-        model.SkillOptions = await _db.Skills.AsNoTracking()
-            .OrderBy(s => s.Name)
-            .Select(s => new CatalogOption(s.Id, s.Name))
-            .ToListAsync(cancellationToken);
+        model.SkillOptions = await _cache.GetOrCreateAsync("catalog:skills", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CatalogCacheDuration;
+            return await _db.Skills.AsNoTracking()
+                .OrderBy(s => s.Name)
+                .Select(s => new CatalogOption(s.Id, s.Name))
+                .ToListAsync(cancellationToken);
+        }) ?? new List<CatalogOption>();
 
-        model.SubjectOptions = await _db.StudySubjects.AsNoTracking()
-            .OrderBy(s => s.Name).ThenBy(s => s.Level)
-            .Select(s => new CatalogOption(s.Id, $"{s.Name} · {s.Level}"))
-            .ToListAsync(cancellationToken);
+        model.SubjectOptions = await _cache.GetOrCreateAsync("catalog:subjects", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CatalogCacheDuration;
+            return await _db.StudySubjects.AsNoTracking()
+                .OrderBy(s => s.Name).ThenBy(s => s.Level)
+                .Select(s => new CatalogOption(s.Id, $"{s.Name} · {s.Level}"))
+                .ToListAsync(cancellationToken);
+        }) ?? new List<CatalogOption>();
     }
 
     /// <summary>
@@ -193,6 +215,7 @@ public class ProfileService
         CancellationToken cancellationToken = default)
     {
         var student = await _db.Users
+            .AsNoTracking()
             .AsSplitQuery()
             .Include(s => s.Interests)
             .Include(s => s.StudentSkills)

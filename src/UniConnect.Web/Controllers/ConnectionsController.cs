@@ -135,4 +135,24 @@ public class ConnectionsController : Controller
 
         return RedirectToAction(nameof(Index));
     }
+
+    [HttpPost]
+    public async Task<IActionResult> Cancel(int requestId, string? returnUrl, CancellationToken cancellationToken)
+    {
+        var currentId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(currentId))
+        {
+            return Challenge();
+        }
+
+        var result = await _connectionService.CancelRequestAsync(requestId, currentId, cancellationToken);
+        TempData[result.Succeeded ? "Success" : "Error"] = result.Message;
+
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
 }
